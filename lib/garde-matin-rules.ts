@@ -2,7 +2,9 @@
  * Garde Matin du lundi au vendredi (consigne 18/11/2026) :
  * - l'interne **I** est en doublon avec le médecin de Garde Matin (uniquement cette ligne) ;
  * - le médecin de Garde Matin est aussi affecté en **Matin - Cs PSS**, avec l'indice **(4)**
- *   (4 patients à voir en consultation), quel que soit le médecin (y compris U, B, S).
+ *   (4 patients à voir en consultation), quel que soit le médecin (y compris U, B, S) —
+ *   **lundi, mardi, mercredi et vendredi uniquement** : jamais le jeudi ni le week-end
+ *   (consigne 12/2026), ni un jour férié.
  *
  * Le nombre de patients est porté par la case (`CellData.patientCounts`) et affiché à côté
  * des initiales. Cette Cs PSS n'est pas obligatoire : si l'admin retire le médecin de garde
@@ -18,6 +20,8 @@ import type { CellData, DoctorVacation, ScheduleData } from "@/lib/types"
 export const GARDE_MATIN_ROW = "Garde Matin"
 export const GARDE_CS_PSS_ROW = "Matin - Cs PSS"
 export const GARDE_CS_PSS_PATIENTS = 4
+/** Jours où le médecin de Garde Matin est aussi en Cs PSS (4) — pas le jeudi, pas le week-end. */
+export const GARDE_CS_PSS_DAYS: readonly string[] = ["LUNDI", "MARDI", "MERCREDI", "VENDREDI"]
 const INTERN = "I"
 const WEEKDAYS = ["LUNDI", "MARDI", "MERCREDI", "JEUDI", "VENDREDI"] as const
 
@@ -70,13 +74,15 @@ export function applyGardeMatinInternAndCsPss(
       if (i >= 0) value.splice(i, 1)
       delete counts[doc]
     }
+    // Jour férié ou jeudi : pas de Cs PSS (4) — celle posée par la règle est retirée
     const holiday = holidayNameForWeekDay(weekKey, day)
-    if (holiday && garde && counts[garde]) {
+    const ruleOff = Boolean(holiday) || !GARDE_CS_PSS_DAYS.includes(day)
+    if (ruleOff && garde && counts[garde]) {
       const i = value.indexOf(garde)
       if (i >= 0) value.splice(i, 1)
       delete counts[garde]
     }
-    const canAdd = Boolean(garde) && !holiday && !cs?.manuallyCleared && declined !== garde
+    const canAdd = Boolean(garde) && !ruleOff && !cs?.manuallyCleared && declined !== garde
     if (canAdd && garde) {
       if (!value.includes(garde)) value = [...value, garde]
       counts[garde] = GARDE_CS_PSS_PATIENTS
