@@ -3,6 +3,8 @@
  *
  * Règles :
  * - Jeudi Apm → FV (règle fixe structurelle) — M/O/W non assignés ce créneau.
+ * - Mercredi Apm → **O** ; M et W seulement si O est en congé, à tour de rôle
+ *   (consigne 12/2026, `lib/coro-wednesday.ts`).
  * - Si un médecin est absent (congé) → on saute vers le suivant.
  * - Le même médecin ne fait pas Coro Matin ET Apm le même jour si tous les 3 sont dispo.
  * - L'équité est calculée séparément pour Matin et Apm sur 6 mois d'historique.
@@ -154,16 +156,23 @@ export function applyCoroWOMRotation(
     let chosenMatin: CoroDoctor | null = null
     let chosenApm: CoroDoctor | null = null
 
+    // Mercredi après-midi : O s'il est là (M/W jamais) — choisi avant le matin
+    // pour que le matin aille de préférence à un autre.
+    const oOnWednesday = isWednesday && availForDay.includes("O")
+    if (oOnWednesday && !apSkip && !apAlreadyFilled) chosenApm = "O"
+
     // Matin
     if (!maAlreadyFilled && availForDay.length > 0) {
-      chosenMatin = pickDoctor(localMatin, availForDay, null)
+      chosenMatin = pickDoctor(localMatin, availForDay, chosenApm)
       if (chosenMatin) {
         localMatin[chosenMatin]++
       }
     }
 
     // Apm (éviter même que Matin si possible)
-    if (!apSkip && !apAlreadyFilled && availForDay.length > 0) {
+    if (chosenApm) {
+      localApm[chosenApm]++
+    } else if (!apSkip && !apAlreadyFilled && availForDay.length > 0) {
       // Cas particulier : MERCREDI après-midi quand O est absent
       const oAbsent = isDoctorAbsentForCoro("O", "MERCREDI", weekKey, next, vacations)
       if (isWednesday && oAbsent) {

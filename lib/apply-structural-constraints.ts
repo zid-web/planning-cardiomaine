@@ -1,5 +1,7 @@
 import { applyEntreesPssRules } from "@/lib/entrees-pss"
 import { restoreForcedAssignments } from "@/lib/forced-assignments"
+import { applyWednesdayApmCoroRule } from "@/lib/coro-wednesday"
+import { isDoctorUnavailable } from "@/lib/assignment-validation"
 import { applyGardeMatinInternAndCsPss, applySGardePriorityOverEttPed, applyUGardePriorityOverCsTessee } from "@/lib/garde-matin-rules"
 import { applyHolidayClosedClear } from "@/lib/holiday-closed"
 import { INTERN_CODE } from "@/lib/slot-blocking"
@@ -1013,6 +1015,14 @@ export function applyStructuralConstraints(
   next = applyUGardePriorityOverCsTessee(next)
   // 11bis-e) S de garde mercredi midi : son ETT pédiatrique saute (la garde passe en priorité)
   next = applySGardePriorityOverEttPed(next)
+  // 11bis-f) Coro mercredi après-midi : M / W seulement si O est en congé (sinon retirés des propositions)
+  {
+    const wedIso = dateStrForWeekDay(weekKey, "MERCREDI")
+    const oAbsentWed =
+      Boolean(wedIso && isDoctorUnavailable("O", wedIso, vacations)) ||
+      ((next["Congés"]?.MERCREDI?.value ?? []) as string[]).includes("O")
+    next = applyWednesdayApmCoroRule(next, oAbsentWed)
+  }
 
   // 11bis-a) Calendrier ATL Nuit ré-appliqué après les strips / couplages week-end
   next = applyAtlNightCalendarToWeek(next, weekKey)
