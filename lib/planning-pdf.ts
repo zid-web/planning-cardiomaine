@@ -21,6 +21,7 @@ import { isIdleHorsSiteGrey, isSlotClosed } from "@/lib/closed-slots"
 import { isNctClosedOnDate } from "@/lib/nct-calendar"
 import { holidayNameForWeekDay, isHolidayClosedSlot } from "@/lib/holiday-closed"
 import type { CellData, ScheduleData } from "@/lib/types"
+import { groupStartingAt, hexToRgb, rowGroupOf } from "@/lib/row-groups"
 
 /**
  * Marque Cardiomaine — « Le C battant », en vectoriel.
@@ -192,24 +193,16 @@ function badgeColor(code: string) {
   return tw(TW[cls] ?? TW["slate-500"])
 }
 
-/** Fond de ligne : mêmes teintes (à 50 %) que `getRowColor` de la grille globale. */
+/** Fond de ligne : teinte du groupe (`lib/row-groups.ts`), comme la grille globale. */
 function rowFill(rowKey: string) {
-  if (rowKey.includes("Vacance")) return tw([255, 237, 213], 0.5)
-  if (rowKey.includes("Rythmo")) return tw([254, 249, 195], 0.5)
-  if (rowKey.includes("Coro")) return tw([224, 242, 254], 0.5)
-  if (rowKey.includes("Matin")) return tw([239, 246, 255], 0.5)
-  if (rowKey.includes("Apm")) return tw([255, 247, 237], 0.5)
-  if (rowKey.includes("Garde") || rowKey.includes("Astreinte")) return tw([254, 242, 242], 0.5)
-  if (rowKey.includes("Hors site")) return tw([248, 250, 252], 0.5)
-  return PAPER
+  const g = rowGroupOf(rowKey)
+  return g ? tw(hexToRgb(g.tint)) : PAPER
 }
 
-function sectionTitle(rowKey: string): string | null {
-  if (rowKey.includes("Matin - Cs PSS")) return "VACATIONS MATIN"
-  if (rowKey.includes("Apm - Cs PSS")) return "VACATIONS APRÈS-MIDI"
-  if (rowKey.includes("Astreintes ATL Matin")) return "ASTREINTES & GARDES"
-  if (rowKey.includes("Hors site - NCT")) return "HORS SITE"
-  return null
+/** Fond de la colonne « Activité » : teinte plus soutenue du groupe. */
+function labelFill(rowKey: string) {
+  const g = rowGroupOf(rowKey)
+  return g ? tw(hexToRgb(g.label)) : PAPER
 }
 
 function allowedOnHoliday(rowKey: string) {
@@ -245,14 +238,14 @@ export async function buildPlanningPdf(
   const colW = (pageWidth - left * 2 - labelW) / DAYS.length
   const tableW = pageWidth - left * 2
   const headerH = 26
-  const bandH = 10
   const bottomLimit = 24
 
   const generated = generateWeekSchedule(weekKey)
   const rowKeys = Object.keys(generated)
   // Une seule page si possible : la hauteur de ligne s'adapte (11 à 15,5 pt).
-  const bandCount = rowKeys.filter((k) => sectionTitle(k)).length
-  const available = pageHeight - 40 - headerH - bottomLimit - bandCount * bandH
+  // Les groupes sont séparés par un trait de couleur (pas de bandeau : la
+  // semaine tient sur une page).
+  const available = pageHeight - 40 - headerH - bottomLimit
   const rowH = Math.max(11, Math.min(15.5, available / rowKeys.length))
   const textBase = (size: number) => (rowH - size * 0.72) / 2
   const isBlocked =
@@ -341,15 +334,10 @@ export async function buildPlanningPdf(
     page.drawText(safeText(text), { x: x + 3, y: baseY, size, font: fontBold, color: PAPER })
   }
 
-  for (const rowKey of rowKeys) {
-    const band = sectionTitle(rowKey)
-    ensureSpace(rowH + (band ? bandH : 0))
-
-    if (band) {
-      page.drawRectangle({ x: left, y: y - bandH, width: tableW, height: bandH, color: tw([226, 232, 240]) })
-      page.drawText(safeText(band), { x: left + 6, y: y - 7.2, size: 6, font: fontBold, color: tw([71, 85, 105]) })
-      y -= bandH
-    }
+  for (const [rowIndex, rowKey] of rowKeys.entries()) {
+    ensureSpace(rowH)
+    const group = rowGroupOf(rowKey)
+    const groupStart = groupStartingAt(rowKeys, rowIndex)
 
     const rowData = schedule[rowKey] || generated[rowKey]
     const top = y
@@ -357,7 +345,8 @@ export async function buildPlanningPdf(
 
     // Fond de ligne + libellé
     page.drawRectangle({ x: left, y: top - rowH, width: tableW, height: rowH, color: isNotes ? tw([254, 252, 232]) : rowFill(rowKey) })
-    page.drawRectangle({ x: left, y: top - rowH, width: labelW, height: rowH, color: isNotes ? tw([254, 252, 232]) : PAPER })
+    page.drawRectangle({ x: left, y: top - rowH, width: labelW, height: rowH, color: isNotes ? tw([254, 252, 232]) : labelFill(rowKey) })
+    if (group) page.drawRectangle({ x: left, y: top - rowH, width: 3, height: rowH, color: tw(hexToRgb(group.accent)) })
     const label = isNotes ? "Notes" : rowKey.replace("Matin - ", "").replace("Apm - ", "").replace("Hors site - ", "")
     page.drawText(safeText(label).slice(0, 30), {
       x: left + 6,
@@ -451,6 +440,16 @@ export async function buildPlanningPdf(
       page.drawLine({ start: { x: lx, y: top }, end: { x: lx, y }, thickness: 0.4, color: RULE_DAY })
     }
     page.drawLine({ start: { x: left, y: top }, end: { x: left, y }, thickness: 0.4, color: RULE_DAY })
+
+    // Séparation visible entre groupes : trait épais à la couleur du groupe
+    if (groupStart) {
+      page.drawLine({
+        start: { x: left, y: top },
+        end: { x: left + tableW, y: top },
+        thickness: 1.6,
+        color: tw(hexToRgb(groupStart.accent)),
+      })
+    }
   }
 
   return doc.save()

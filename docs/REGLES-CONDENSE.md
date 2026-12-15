@@ -55,7 +55,7 @@ Légende : **S** = envoyée au solveur dans `app_rules` (`lib/solver-rules.ts`) 
 - Un seul médecin par infirmière, identique sur EE1 et EE2 (S+A).
 
 ## Hors site
-- Cases librement modifiables ; propositions seulement les jours habituels : CDL mardi, LFB/PSSL jeudi, IRM lundi/vendredi, Scinti lundi–mercredi (S+A). Cases grisées hors jours d'affectation.
+- Cases librement modifiables ; propositions seulement les jours habituels : LFB/PSSL jeudi, IRM lundi/vendredi, Scinti lundi–mercredi (S+A). Cases grisées hors jours d'affectation.
 
 ## Saisies de l'admin
 - Affectation forcée : un médecin grisé par une règle reste affectable par l'admin (avertissement), sauf en congé ; les règles automatiques ne le retirent plus (sauf congé / férié).

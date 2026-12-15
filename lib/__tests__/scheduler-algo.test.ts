@@ -48,7 +48,7 @@ function main() {
     "Garde Nuit",
     "Matin - Coro",
     "Apm - Coro",
-    "Hors site - CDL",
+    "Hors site - LFB",
     "Apm - EE2",
     "Congés",
     "Astreintes ATL Nuit",
@@ -56,7 +56,7 @@ function main() {
   week["Garde Nuit"].LUNDI = { value: ["FV"], type: "doctor", status: "validated" }
   week["Matin - Coro"].LUNDI = { value: ["W"], type: "doctor", status: "pending" }
   week["Apm - Coro"].MARDI = { value: ["M", "O"], type: "doctor", status: "validated" }
-  week["Hors site - CDL"].MERCREDI = { value: ["V"], type: "doctor", status: "validated" }
+  week["Hors site - LFB"].MERCREDI = { value: ["V"], type: "doctor", status: "validated" }
   week["Apm - EE2"].LUNDI = { value: ["DAAS"], type: "doctor", status: "validated" }
   week["Congés"].JEUDI = { value: ["W"], type: "doctor", status: "validated" }
   week["Astreintes ATL Nuit"].VENDREDI = { value: ["CH", "W"], type: "doctor", status: "validated" }

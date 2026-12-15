@@ -85,7 +85,7 @@ Libraries:
 ### 3. Services Médicaux
 - Gardes Nuit, Astreintes ATL
 - Interventions Matin, Après-midi, Entrées
-- Réeducation, LFB, PSSL, Scinti, IRM, CDL, NCT
+- Réeducation, LFB, PSSL, Scinti, IRM, NCT
 - Hors site, Vacances, Rythmo
 
 ### 4. Algorithme de Planning

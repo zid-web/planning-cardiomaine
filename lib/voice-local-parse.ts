@@ -157,8 +157,6 @@ function inferActivitySlot(
   } else if (/\br[eé]educ\b|\br[eé]education\b/.test(t)) {
     activity = "RÉEDUCATION"
     slot = "am"
-  } else if (/\bcdl\b/.test(t)) {
-    activity = "CDL"
   } else if (/\birm\b/.test(t)) {
     activity = "IRM"
   } else if (/\bscinti\b/.test(t)) {

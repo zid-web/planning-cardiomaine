@@ -348,7 +348,7 @@ export async function generateGuardsViaAPI(
     const NURSES = new Set(["Val", "Véro", "Laura"])
     let nurseExistingSchedule: Record<string, string[]> = {}
     
-    // Détecte les conflits de congés complets sur les vacations fixes CDL, LFB, PSSL
+    // Détecte les conflits de congés complets sur les vacations fixes LFB, PSSL
     // pour y injecter un médecin fictif temporaire dans existing_schedule.
     // Cela évite de faire planter le solveur (infeasibility) tout en laissant la case vide à la fin.
     const conflictsToPostClean: Array<{ row: string; day: string; doctor: string }> = [];
@@ -406,7 +406,6 @@ export async function generateGuardsViaAPI(
       }
 
       // Applique le bypass pour les créneaux fixes du solveur si tout le monde est en vacances
-      handleVirtualFixedSlotPlaceholder("MARDI", "Hors site - CDL", ["O", "V"]);
       handleVirtualFixedSlotPlaceholder("JEUDI", "Hors site - LFB", ["H", "S", "G"]);
       handleVirtualFixedSlotPlaceholder("JEUDI", "Hors site - PSSL", ["B", "Z"]);
 
@@ -466,7 +465,7 @@ export async function generateGuardsViaAPI(
       }),
       // Consignes DOC022 (éligibilités + créneaux) — merge côté solveur si supporté
       rules_override: toSolverClinicalRulesPayload(currentWeekKey, vacations),
-      // Suspensions NCT / PSSL / LFB / CDL (périodes calendrier — optionnel)
+      // Suspensions NCT / PSSL / LFB (périodes calendrier — optionnel)
       activity_maintenance: buildActivityMaintenancePayload(),
       // Salle de coro indisponible (périodes calendrier — optionnel, même
       // principe qu'activity_maintenance ci-dessus). Bug corrigé 31/07/2026 :
@@ -605,7 +604,7 @@ export async function generateGuardsViaAPI(
     }
 
     // 7. Convertit la réponse : assignments solveur + règles fixes (IRM/FV/DAAS/…)
-    // Cs/ETT/EE/Stress + hors site (CDL/IRM/…) viennent des assignments Render
+    // Cs/ETT/EE/Stress + hors site (IRM/LFB/…) viennent des assignments Render
     // (HIST:: / HORSSITE:: → activity suffixe) → pending via GENERATOR_PROPOSAL_ROW_KEYS.
     const weekKey = currentWeekKey;
     let scheduleData = convertAPIResponseToSchedule(data, weekKey, vacations, {

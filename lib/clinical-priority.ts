@@ -424,7 +424,7 @@ const ROW_PRIORITY = [
   "Garde Nuit", "Garde Midi", "Garde Matin",
   "Astreintes ATL Nuit", "Astreintes ATL Midi", "Astreintes ATL Matin",
   "Matin - Coro", "Apm - Coro",
-  "Hors site - LFB", "Hors site - PSSL", "Hors site - CDL", "Hors site - IRM", "Hors site - Scinti",
+  "Hors site - LFB", "Hors site - PSSL", "Hors site - IRM", "Hors site - Scinti",
   "Matin - ETT salle 1", "Matin - ETT salle 2", "Apm - ETT salle 1", "Apm - ETT salle 2",
   "Matin - Stress", "Apm - Stress", "Apm - RÉEDUCATION",
   "Matin - EE1", "Matin - EE2", "Apm - EE1", "Apm - EE2",

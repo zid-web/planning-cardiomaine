@@ -119,6 +119,21 @@ export const isHoliday = (dateStr: string) => {
   return holidays[key]
 }
 
+/**
+ * Lignes supprimées définitivement de la grille (ex. « Hors site - CDL » :
+ * plus d'activité CDL depuis décembre 2026). Retirées des plannings à
+ * l'enregistrement pour qu'aucune donnée ancienne ne réapparaisse.
+ */
+export const RETIRED_ROW_KEYS: readonly string[] = ["Hors site - CDL"]
+
+export function stripRetiredRows<T extends Record<string, unknown>>(schedule: T): T {
+  if (!schedule || typeof schedule !== "object") return schedule
+  if (!RETIRED_ROW_KEYS.some((k) => k in schedule)) return schedule
+  const next = { ...schedule }
+  for (const k of RETIRED_ROW_KEYS) delete (next as Record<string, unknown>)[k]
+  return next
+}
+
 export const createEmptyRow = () => {
   return DAYS.reduce(
     (acc, day) => ({
@@ -147,7 +162,6 @@ export const generateWeekSchedule = (
     // Hors site (Detailed)
     "Matin - Visite": createEmptyRow(),
     "Hors site - NCT": createEmptyRow(),
-    "Hors site - CDL": createEmptyRow(),
     "Hors site - IRM": createEmptyRow(),
     "Hors site - Scinti": createEmptyRow(),
     "Hors site - LFB": createEmptyRow(),

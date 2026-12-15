@@ -13,7 +13,7 @@
  *
  * S’y ajoutent les fermetures **structurelles** (`STRUCTURAL_CLOSED_SLOTS`) :
  * les jours où la vacation n’existe tout simplement pas (rééducation mardi et
- * jeudi, LFB/PSSL/NCT hors jeudi, CDL hors mardi, Scinti jeudi et vendredi,
+ * jeudi, LFB/PSSL/NCT hors jeudi, Scinti jeudi et vendredi,
  * IRM hors lundi/vendredi, Rythmo lundi et jeudi matin). Elles n’étaient
  * jusqu’ici déclarées que dans l’affichage (`isCellBlocked`) : le moteur les
  * ignorait, si bien qu’un résultat de solveur ou un import pouvait poser un
@@ -62,7 +62,6 @@ export const STRUCTURAL_CLOSED_SLOTS: Record<string, readonly string[]> = {
 export const HORS_SITE_USUAL_DAYS: Record<string, readonly string[]> = {
   "Hors site - LFB": ["JEUDI"],
   "Hors site - PSSL": ["JEUDI"],
-  "Hors site - CDL": ["MARDI"],
   "Hors site - Scinti": ["LUNDI", "MARDI", "MERCREDI"],
   "Hors site - IRM": ["LUNDI", "VENDREDI"],
 }
@@ -74,7 +73,6 @@ export function isOutsideUsualHorsSiteDay(rowKey: string, day: string): boolean 
 
 /** Lignes hors site grisées quand elles sont inoccupées hors de leurs jours d'affectation. */
 const IDLE_GREY_ROWS = [
-  "Hors site - CDL",
   "Hors site - LFB",
   "Hors site - PSSL",
   "Hors site - IRM",
@@ -82,7 +80,7 @@ const IDLE_GREY_ROWS = [
 ] as const
 
 /**
- * Case hors site **inoccupée** un jour hors affectation (CDL mardi, LFB/PSSL jeudi, IRM lundi et
+ * Case hors site **inoccupée** un jour hors affectation (LFB/PSSL jeudi, IRM lundi et
  * vendredi, Scinti lundi à mercredi) : grisée à l'affichage, mais toujours modifiable — dès qu'un médecin y est saisi, elle
  * redevient normale. (NCT : grisée selon le calendrier NCT, voir `isNctClosedOnDate`.)
  */

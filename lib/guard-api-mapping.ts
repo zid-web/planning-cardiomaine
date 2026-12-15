@@ -152,7 +152,6 @@ export const GENERATOR_PROPOSAL_ROW_KEYS = new Set([
   "Apm - EE2",
   "Entrées PSS",
   // Hors site solveur (HORSSITE::{row_key}) — revue admin ; NCT reste calendrier
-  "Hors site - CDL",
   "Hors site - IRM",
   "Hors site - Scinti",
   "Hors site - LFB",
@@ -192,7 +191,6 @@ export function countSolverProposalCells(schedule: ScheduleData | null | undefin
 /** Suffixes émis par le solveur pour HIST:: / HORSSITE:: (après split ` - `). */
 const HORS_SITE_ACTIVITY_TO_ROW: Record<string, string> = {
   IRM: "Hors site - IRM",
-  CDL: "Hors site - CDL",
   SCINTI: "Hors site - Scinti",
   LFB: "Hors site - LFB",
   PSSL: "Hors site - PSSL",
@@ -283,7 +281,7 @@ export type GenerateWeekRequestPayload = {
   /** Surcharge partielle de rules_config (DOC022 / consignes groupe). */
   rules_override?: Record<string, unknown>;
   /**
-   * Suspensions d’activité (NCT / PSSL / LFB / CDL) sur une période —
+   * Suspensions d’activité (NCT / PSSL / LFB) sur une période —
    * bloque tout le monde (comme room_maintenance pour Coro).
    */
   activity_maintenance?: Array<{
@@ -377,7 +375,7 @@ export function resolveRowKey(slot: string, activity: string, dayKey: string): s
   if (act === "CONGRES") return "Congrès";
   if (act === "PRE_OP" || act === "PREOP") return "Pré-op";
 
-  // Hors site : le solveur émet activity = suffixe ("IRM", "CDL"…) avec note hors site
+  // Hors site : le solveur émet activity = suffixe ("IRM", "LFB"…) avec note hors site
   const horsSite = HORS_SITE_ACTIVITY_TO_ROW[act];
   if (horsSite) return horsSite;
   if (act === "ENTRÉES PSS" || act === "ENTREES PSS") return "Entrées PSS";

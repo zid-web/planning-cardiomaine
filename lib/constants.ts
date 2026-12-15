@@ -361,7 +361,6 @@ export const ACTIVITY_ICONS: { [key: string]: string } = {
   "Garde Midi": "🛡️",
   "Garde Nuit": "🛡️",
   "Hors site - NCT": "🏥",
-  "Hors site - CDL": "🏥",
   "Hors site - IRM": "🏥",
   "Hors site - Scinti": "🏥",
   "Hors site - LFB": "🏥",

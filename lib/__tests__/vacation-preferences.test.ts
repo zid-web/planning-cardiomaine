@@ -562,7 +562,6 @@ function main() {
   off = generateWeekSchedule(offWeek, [])
   assert.equal(offSiteSlotOf(off, "Hors site - IRM", "LUNDI"), "matin")
   assert.equal(offSiteSlotOf(off, "Hors site - IRM", "VENDREDI"), "apm")
-  assert.equal(offSiteSlotOf(off, "Hors site - CDL", "MARDI"), "matin")
   assert.equal(offSiteSlotOf(off, "Hors site - Scinti", "MERCREDI"), "matin")
   assert.equal(offSiteSlotOf(off, "Hors site - PSSL", "JEUDI"), "day")
   assert.equal(offSiteSlotOf(off, "Matin - Coro", "LUNDI"), null, "ne vise que le hors site")
@@ -873,7 +872,6 @@ function main() {
     ["Hors site - LFB", "JEUDI"],
     ["Hors site - PSSL", "JEUDI"],
     ["Hors site - NCT", "JEUDI"],
-    ["Hors site - CDL", "MARDI"],
     ["Hors site - Scinti", "MARDI"],
     ["Hors site - IRM", "LUNDI"],
     ["Hors site - IRM", "VENDREDI"],
@@ -941,11 +939,11 @@ function main() {
   tesse = generateWeekSchedule("2026-W36", [])
   tesseFill(tesse, "Matin - ETT Tessé", "MARDI", [])
   tesseFill(tesse, "Apm - ETT Tessé", "MARDI", [])
-  tesseFill(tesse, "Hors site - CDL", "MARDI", ["Val"])
-  const tesseDay = setOffSiteSlot(tesse, "Hors site - CDL", "MARDI", "day")
+  tesseFill(tesse, "Hors site - Scinti", "MARDI", ["Val"])
+  const tesseDay = setOffSiteSlot(tesse, "Hors site - Scinti", "MARDI", "day")
   assert.equal(isEttTesseSlotClosed(tesseDay, "Matin - ETT Tessé", "MARDI"), true)
   assert.equal(isEttTesseSlotClosed(tesseDay, "Apm - ETT Tessé", "MARDI"), true)
-  const tesseMatin = setOffSiteSlot(tesse, "Hors site - CDL", "MARDI", "matin")
+  const tesseMatin = setOffSiteSlot(tesse, "Hors site - Scinti", "MARDI", "matin")
   assert.equal(isEttTesseSlotClosed(tesseMatin, "Matin - ETT Tessé", "MARDI"), true)
   assert.equal(isEttTesseSlotClosed(tesseMatin, "Apm - ETT Tessé", "MARDI"), false)
 

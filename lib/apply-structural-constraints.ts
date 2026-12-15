@@ -64,7 +64,7 @@ export const STRUCTURAL_CONSTRAINT_NOTES = [
   "NCT calendrier (W/M)",
   "LFB Jeudi rotation H/S/G (désignable avant Générer ; sautée si LFB suspendue)",
   "VISITE U/A/B + PSSL B(jeudi)/Z(mardi) désignables avant Générer",
-  "Suspensions activity_maintenance : NCT S31–S36 ; PSSL/LFB/CDL S28–S36 (2026)",
+  "Suspensions activity_maintenance : NCT S31–S36 ; PSSL/LFB S28–S36 (2026)",
   "CH = Astreinte ATL uniquement (nuit Lun–Ven selon roulement + ATL weekend semaines CH ; roulement inversé dès 2027-W01 ; échange manuel CH ↔ W/O/M conservé) — jamais Garde Matin/Midi/Nuit",
   "ATL Matin/Midi Lun–Ven = même médecin que Coro matin / Coro apm",
   "ATL Matin/Midi/Soir = M/O/W/CH ; FV = ATL Midi jeudi seulement (= Coro)",
@@ -75,7 +75,7 @@ export const STRUCTURAL_CONSTRAINT_NOTES = [
   "Weekend ATL : Sam Matin=Midi=Nuit ; Dim Matin=Midi=Nuit (un médecin / jour)",
   "Nuits ATL W/O/M : pas de nuits consécutives Lun–Ven (weekend exempt ; CH exempt)",
   "Cases fermées : Stress Mer/Ven apm ; EE1 matin sauf jeudi",
-  "Blocages créneau : congés, ½-off, 1 tâche/matin|apm (sauf ATL+Coro, ETT 1+2, EE1+EE2), LFB/CDL hors garde J/J+1 ; doublon Cs=2× case, ETT/EE=2 salles",
+  "Blocages créneau : congés, ½-off, 1 tâche/matin|apm (sauf ATL+Coro, ETT 1+2, EE1+EE2), LFB hors garde J/J+1 ; doublon Cs=2× case, ETT/EE=2 salles",
 ] as const
 
 const WEEKDAYS = ["LUNDI", "MARDI", "MERCREDI", "JEUDI", "VENDREDI"] as const
@@ -764,14 +764,14 @@ export function applyLfbThursdayRotation(
 }
 
 /**
- * Vide les lignes hors site / NCT suspendues sur la semaine (PSSL, CDL, LFB, NCT).
+ * Vide les lignes hors site / NCT suspendues sur la semaine (PSSL, LFB, NCT).
  */
 export function applyActivityMaintenanceClear(
   schedule: ScheduleData,
   weekKey: string,
 ): ScheduleData {
   let next = schedule
-  const acts: ActivityMaintenanceActivity[] = ["PSSL", "LFB", "CDL", "NCT"]
+  const acts: ActivityMaintenanceActivity[] = ["PSSL", "LFB", "NCT"]
   for (const act of acts) {
     if (!isActivitySuspendedInWeek(weekKey, act)) continue
     const row = ACTIVITY_MAINTENANCE_ROW_KEYS[act]
@@ -957,7 +957,7 @@ export function applyStructuralConstraints(
   next = applyNctCalendarConstraints(next, weekKey)
   next = applyLfbThursdayRotation(next, weekKey, opts.lfbDoctor)
 
-  // 4bis) Suspensions activity_maintenance (PSSL/LFB/CDL/NCT) — vider les cases
+  // 4bis) Suspensions activity_maintenance (PSSL/LFB/NCT) — vider les cases
   next = applyActivityMaintenanceClear(next, weekKey)
 
   // 5) Demi-journées libres habituelles
@@ -983,7 +983,7 @@ export function applyStructuralConstraints(
   // 8bis) Cases fermées (Stress Mer/Ven apm, EE1 matin sauf jeudi)
   next = applyClosedSlotsClear(next)
 
-  // 9) Strips bloquants (½-off, exclusion créneau, LFB/CDL vs garde)
+  // 9) Strips bloquants (½-off, exclusion créneau, LFB vs garde)
   next = applySlotBlockingStrips(next)
 
   // 9bis) Re-filtre ATL/Coro après strips

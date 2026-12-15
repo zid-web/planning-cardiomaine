@@ -89,7 +89,7 @@ function main() {
     "demande de changement ≠ proposition solveur",
   )
 
-  // Historique Cs / ETT + hors site CDL (émis HIST:: / HORSSITE:: côté Render)
+  // Historique Cs / ETT + hors site IRM (émis HIST:: / HORSSITE:: côté Render)
   const histMerged = mergeAssignmentsIntoSchedule(generateWeekSchedule("2026-W30"), [
     {
       date: "2026-07-20",
@@ -121,7 +121,7 @@ function main() {
       slot: "matin",
       activity: "CDL",
       doctor: "V",
-      note: "assigné par le solveur (hors site)",
+      note: "ancienne activité CDL — ignorée (ligne supprimée)",
     },
     {
       date: "2026-07-21",
@@ -138,8 +138,7 @@ function main() {
   assert.deepEqual(histMerged["Matin - ETT salle 1"].LUNDI.value, ["S"])
   assert.equal(isSolverProposalCell("Matin - ETT salle 1", histMerged["Matin - ETT salle 1"].LUNDI), true)
   assert.deepEqual(histMerged["Apm - Stress"].LUNDI.value, ["G"])
-  assert.deepEqual(histMerged["Hors site - CDL"].MARDI.value, ["V"])
-  assert.equal(isSolverProposalCell("Hors site - CDL", histMerged["Hors site - CDL"].MARDI), true)
+  assert.equal(histMerged["Hors site - CDL"], undefined, "CDL supprimée : jamais recréée par le solveur")
   assert.deepEqual(histMerged["Hors site - IRM"].MARDI.value, ["S"])
   assert.equal(isSolverProposalCell("Hors site - IRM", histMerged["Hors site - IRM"].MARDI), true)
 
