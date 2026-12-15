@@ -74,7 +74,7 @@ export const STRUCTURAL_CONSTRAINT_NOTES = [
   "Weekend Garde : Sam Matin = Ven Nuit (+ associé Sam Midi/Nuit) ; Sam Midi=Nuit ; Dim Matin=Midi=Nuit",
   "Weekend ATL : Sam Matin=Midi=Nuit ; Dim Matin=Midi=Nuit (un médecin / jour)",
   "Nuits ATL W/O/M : pas de nuits consécutives Lun–Ven (weekend exempt ; CH exempt)",
-  "Cases fermées : Stress Mer/Ven apm ; EE1 matin sauf jeudi",
+  "Cases fermées : Stress Ven apm ; EE1 matin sauf jeudi ; Stress Mer apm = groupe écho (H, Z, G, B, S) + K ou remplaçant",
   "Blocages créneau : congés, ½-off, 1 tâche/matin|apm (sauf ATL+Coro, ETT 1+2, EE1+EE2), LFB hors garde J/J+1 ; doublon Cs=2× case, ETT/EE=2 salles",
 ] as const
 
@@ -912,7 +912,7 @@ export function applyStructuralConstraints(
     next = restoreValFixedAssignments(next, weekKey, vacations)
   }
 
-  // 1bis) Stress fermé Mer/Ven Apm + D jeudi (1er = Stress apm ; sinon EE1+EE2)
+  // 1bis) Stress fermé Ven Apm + D jeudi (1er = Stress apm ; sinon EE1+EE2)
   next = applyStressAndDRules(next, weekKey, vacations, { vacationsReady })
 
   // 1ter) Planning fixe Val/Véro (infirmières) - APRÈS D pour pouvoir
@@ -980,7 +980,7 @@ export function applyStructuralConstraints(
     next = clearFixedAssigneesOnVacation(next, weekKey, vacations)
   }
 
-  // 8bis) Cases fermées (Stress Mer/Ven apm, EE1 matin sauf jeudi)
+  // 8bis) Cases fermées (Stress Ven apm, EE1 matin sauf jeudi)
   next = applyClosedSlotsClear(next)
 
   // 9) Strips bloquants (½-off, exclusion créneau, LFB vs garde)

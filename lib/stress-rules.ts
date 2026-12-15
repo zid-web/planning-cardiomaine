@@ -1,8 +1,9 @@
 /**
  * Règles Stress + externe D (echo PSS stress).
  *
- * - Jamais de vacation Stress le mercredi après-midi ni le vendredi après-midi
- *   (cases grisées / non assignables).
+ * - Jamais de vacation Stress le vendredi après-midi (case grisée / non assignable).
+ * - Mercredi après-midi : vacation ouverte (12/2026), réservée au **groupe écho**
+ *   (H, Z, G, B, S) + **K** et aux **remplaçants** (texte libre).
  * - D : tous les jeudis — Stress matin ;
  *   - 1er jeudi du mois : Stress matin + Stress après-midi ;
  *   - autres jeudis : Stress matin + EE1 et EE2 après-midi.
@@ -16,7 +17,21 @@ import type { DoctorVacation, ScheduleData } from "@/lib/types"
 
 export const STRESS_MATIN_ROW = "Matin - Stress"
 export const STRESS_APM_ROW = "Apm - Stress"
-export const STRESS_CLOSED_APM_DAYS = ["MERCREDI", "VENDREDI"] as const
+export const STRESS_CLOSED_APM_DAYS = ["VENDREDI"] as const
+
+/** Médecins autorisés sur le Stress du mercredi après-midi (groupe écho + K) — remplaçants en plus. */
+export const STRESS_WEDNESDAY_APM_POOL = ["H", "Z", "G", "B", "S", "K"] as const
+
+/**
+ * Stress mercredi après-midi : refus (motif) pour un médecin listé hors groupe
+ * écho. Les remplaçants (texte libre) et les infirmières (binôme) ne sont pas
+ * concernés — à l'appelant de ne passer que des médecins listés.
+ */
+export function stressWednesdayApmRefusal(rowKey: string, day: string, doctorId: string): string | null {
+  if (rowKey !== STRESS_APM_ROW || day !== "MERCREDI") return null
+  if ((STRESS_WEDNESDAY_APM_POOL as readonly string[]).includes(doctorId)) return null
+  return `Stress du mercredi après-midi : réservé au groupe écho (${STRESS_WEDNESDAY_APM_POOL.join(", ")}) ou à un remplaçant.`
+}
 
 /** Cases Stress fermées (jamais de vacation). */
 export function isStressSlotClosed(rowKey: string, day: string): boolean {
@@ -100,7 +115,7 @@ function assignExclusiveIfAvailable(
   return setDoctors(schedule, rowKey, day, [doctor])
 }
 
-/** Vide les cases Stress fermées (Mer/Ven Apm). */
+/** Vide les cases Stress fermées (Ven Apm). */
 export function applyStressClosedClear(schedule: ScheduleData): ScheduleData {
   let next = schedule
   for (const day of STRESS_CLOSED_APM_DAYS) {
@@ -177,7 +192,7 @@ export function applyDThursdayAssignments(
   return next
 }
 
-/** Point d’entrée structurel : clear Mer/Ven Apm Stress + D jeudi. */
+/** Point d’entrée structurel : clear Ven Apm Stress + D jeudi. */
 export function applyStressAndDRules(
   schedule: ScheduleData,
   weekKey: string,
