@@ -34,7 +34,6 @@ export const FREQUENCY_EXCLUDED_ROW_KEYS = new Set([
   HALF_DAY_OFF_MATIN_ROW,
   HALF_DAY_OFF_APM_ROW,
   "Matin - Visite",
-  "Hors site - CDL",
   "Hors site - IRM",
   "Hors site - Scinti",
   "Hors site - LFB",

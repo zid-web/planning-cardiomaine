@@ -1,7 +1,7 @@
 /**
  * Suspensions de la salle de coronarographie (Coro) envoyées au solveur via
  * `room_maintenance` — même principe que `activity_maintenance` (NCT/PSSL/
- * LFB/CDL), mais dédié à Coro et avec un sous-ensemble de créneaux (matin
+ * LFB), mais dédié à Coro et avec un sous-ensemble de créneaux (matin
  * et/ou après-midi, jamais nuit).
  *
  * Bug corrigé le 31/07/2026 : les consignes données via la page vocale

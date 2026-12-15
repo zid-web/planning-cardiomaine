@@ -43,7 +43,6 @@ export type DayPeriod = "matin" | "apm" | "nuit" | "day" | "meta"
 
 const GARDE_ROWS = ["Garde Matin", "Garde Midi", "Garde Nuit"] as const
 const LFB_ROW = "Hors site - LFB"
-const CDL_ROW = "Hors site - CDL"
 const IRM_ROW = "Hors site - IRM"
 
 /** Seul médecin autorisé sur l’IRM (consigne 26/08/2026). */
@@ -371,12 +370,12 @@ function hasAnyGarde(schedule: ScheduleData, day: string, doctorId: string): boo
   return GARDE_ROWS.some((row) => doctorOnRow(schedule, row, day, doctorId))
 }
 
-/** LFB / CDL interdits le jour d’une garde et le lendemain. */
+/** LFB interdits le jour d’une garde et le lendemain. */
 /**
  * Un hors site occupant `offSitePeriod` empêche-t-il la garde `gardeRow` le
  * **même jour** ?
  *
- * La règle était au niveau de la journée : être en LFB/CDL interdisait toute
+ * La règle était au niveau de la journée : être en LFB interdisait toute
  * garde, quelle qu'elle soit. Depuis que le créneau hors site est porté par la
  * case (`lib/off-site-slots.ts`), on ne bloque plus que ce qui se chevauche
  * réellement — un médecin en LFB **le matin** est rentré l'après-midi et reste
@@ -395,13 +394,13 @@ export function offSiteBlocksGardeSameDay(
   return false
 }
 
-/** Créneau hors site occupé par le médecin ce jour-là (LFB / CDL), ou null. */
+/** Créneau hors site occupé par le médecin ce jour-là (LFB), ou null. */
 function offSitePeriodForDoctor(
   schedule: ScheduleData,
   day: string,
   doctorId: string,
 ): { row: string; period: DayPeriod } | null {
-  for (const row of [LFB_ROW, CDL_ROW]) {
+  for (const row of [LFB_ROW]) {
     if (!doctorOnRow(schedule, row, day, doctorId)) continue
     return { row, period: periodOfRow(row, day, schedule) }
   }
@@ -409,7 +408,7 @@ function offSitePeriodForDoctor(
 }
 
 /**
- * Pose d'un LFB/CDL : refusée si une garde du **même jour** chevauche le
+ * Pose d'un LFB : refusée si une garde du **même jour** chevauche le
  * créneau visé, ou si le médecin sortait d'une garde la **veille** (repos
  * post-garde — indépendant du créneau, on ne part pas hors site au lendemain
  * d'une nuit).
@@ -428,14 +427,14 @@ export function isLfbCdlBlockedByGarde(
   if (clashing) {
     return {
       blocked: true,
-      reason: `${doctorId} est sur « ${clashing} » ce jour — LFB/CDL impossibles sur ce créneau.`,
+      reason: `${doctorId} est sur « ${clashing} » ce jour — LFB impossibles sur ce créneau.`,
     }
   }
   const prev = previousDayName(day)
   if (prev && hasAnyGarde(schedule, prev, doctorId)) {
     return {
       blocked: true,
-      reason: `${doctorId} a une garde la veille (${prev}) — LFB/CDL impossibles.`,
+      reason: `${doctorId} a une garde la veille (${prev}) — LFB impossibles.`,
     }
   }
   return { blocked: false }
@@ -643,7 +642,7 @@ export function canAssignDoctorToSlot(
 
   // Cases fermées : Stress Mer/Ven apm, EE1 matin hors jeudi, et les
   // fermetures structurelles (rééducation mardi/jeudi, Rythmo lundi/jeudi
-  // matin, LFB/PSSL/NCT/CDL/Scinti/IRM hors de leurs jours).
+  // matin, LFB/PSSL/NCT/Scinti/IRM hors de leurs jours).
   if (isSlotClosed(rowKey, day)) {
     return {
       allowed: false,
@@ -972,7 +971,7 @@ export function canAssignDoctorToSlot(
     }
   }
 
-  if (rowKey === LFB_ROW || rowKey === CDL_ROW) {
+  if (rowKey === LFB_ROW) {
     const gardeBlock = isLfbCdlBlockedByGarde(
       schedule,
       day,
@@ -993,12 +992,11 @@ export function canAssignDoctorToSlot(
     const nextDay = DAYS[DAYS.indexOf(day as (typeof DAYS)[number]) + 1]
     if (
       nextDay &&
-      (doctorOnRow(schedule, LFB_ROW, nextDay, doctorId) ||
-        doctorOnRow(schedule, CDL_ROW, nextDay, doctorId))
+      doctorOnRow(schedule, LFB_ROW, nextDay, doctorId)
     ) {
       return {
         allowed: false,
-        reason: `${doctorId} est en LFB/CDL le lendemain (${nextDay}) — garde impossible.`,
+        reason: `${doctorId} est en LFB le lendemain (${nextDay}) — garde impossible.`,
       }
     }
   }
@@ -1138,7 +1136,7 @@ export function stripDoctorFromRow(
 }
 
 /**
- * Applique les strips bloquants (½-off, exclusion créneau, LFB/CDL vs garde).
+ * Applique les strips bloquants (½-off, exclusion créneau, LFB vs garde).
  * Ne touche pas Congés / Notes. Idempotent.
  * Préserve Garde Matin + I + cliniques autorisées (+ IRM pour S+I).
  * Garde sans I remplace l’IRM sur le même créneau.
@@ -1186,7 +1184,7 @@ export function applySlotBlockingStrips(schedule: ScheduleData): ScheduleData {
         }
       }
 
-      for (const offSiteRow of [LFB_ROW, CDL_ROW]) {
+      for (const offSiteRow of [LFB_ROW]) {
         if (!doctorOnRow(next, offSiteRow, day, doctorId)) continue
         const period = periodOfRow(offSiteRow, day, next)
         if (isLfbCdlBlockedByGarde(next, day, doctorId, period).blocked) {
@@ -1224,7 +1222,7 @@ export function applySlotBlockingStrips(schedule: ScheduleData): ScheduleData {
           isPairedWithInternOnGardeMatin(next, day, doctorId) &&
           doctorOnRow(next, IRM_ROW, day, doctorId)
 
-        // Priorité aux gardes / ATL / Coro (matin-apm) sur LFB/CDL…
+        // Priorité aux gardes / ATL / Coro (matin-apm) sur LFB…
         const hasHighMatinApm = Object.keys(next).some((row) => {
           const p = periodOfRow(row, day, next)
           if (p !== "matin" && p !== "apm") return false

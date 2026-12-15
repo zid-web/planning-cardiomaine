@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache"
 import { diffScheduleCells, type ScheduleSaveSource } from "@/lib/schedule-diff"
 import { upsertWeeklyEquity } from "@/lib/equity-tracking"
 import { getCaller } from "@/lib/server-auth"
+import { stripRetiredRows } from "@/lib/schedule-utils"
 
 export type SaveScheduleOptions = {
   source?: ScheduleSaveSource
@@ -66,7 +67,7 @@ async function saveScheduleToDbUnsafe(
     .upsert(
       {
         week_key: weekKey,
-        schedule_data: scheduleData,
+        schedule_data: weekKey === "full_schedule" ? scheduleData : stripRetiredRows(scheduleData),
         updated_by: updatedBy,
         updated_at: new Date().toISOString(),
         ...(weekKey !== "full_schedule" ? { version: prevVersion + 1 } : {}),

@@ -60,6 +60,7 @@ import type { CellData, FullSchedule, ScheduleData } from "@/lib/types"
 import { ACTIVITY_ICONS, DAYS, DOCTOR_COLORS, DOCTORS } from "@/lib/constants"
 import { adminEditsAreValidated } from "@/lib/staff-admin"
 import { generateWeekSchedule, getWeekDates, getWeekNumber, getFrenchPublicHolidays } from "@/lib/schedule-utils"
+import { groupStartingAt, rowGroupOf } from "@/lib/row-groups"
 import {
   calculateMonthlyWorkloadStats,
   sortedTaskEntries,
@@ -2681,6 +2682,9 @@ export function ScheduleApp({
     setCurrentDate(newDate)
   }
 
+  // Ordre des lignes de la grille globale (CDL retirée : seules les lignes du gabarit)
+  const globalRowKeys = Object.keys(generateWeekSchedule(weekKey))
+
   const getRowColor = (rowKey: string) => {
     if (rowKey.includes("Vacance")) return "bg-orange-100/50 hover:bg-orange-100"
     if (rowKey.includes("Rythmo")) return "bg-yellow-100/50 hover:bg-yellow-100"
@@ -2737,7 +2741,7 @@ export function ScheduleApp({
     if (isEttTesseSlotClosed(schedule, row, day)) return true
 
     // Rythmo lundi/jeudi matin, rééducation mardi/jeudi, LFB/PSSL/NCT hors
-    // jeudi, CDL hors mardi, Scinti jeudi/vendredi, IRM hors lundi/vendredi :
+    // jeudi, Scinti jeudi/vendredi, IRM hors lundi/vendredi :
     // toutes déclarées dans `STRUCTURAL_CLOSED_SLOTS` et déjà couvertes par
     // `isSlotClosed` ci-dessus — le moteur et l'affichage lisent la même table.
 
@@ -3409,23 +3413,10 @@ export function ScheduleApp({
                         </tr>
                       </thead>
                       <tbody>
-                        {Object.keys(generateWeekSchedule(weekKey)).map((rowKey) => {
+                        {globalRowKeys.map((rowKey, rowIndex) => {
                           const rowData = schedule[rowKey] || generateWeekSchedule(weekKey)[rowKey]
-
-                          const isSectionStart =
-                            rowKey.includes("Matin - Cs PSS") ||
-                            rowKey.includes("Apm - Cs PSS") ||
-                            rowKey.includes("Astreintes ATL Matin") ||
-                            rowKey.includes("Hors site - NCT")
-                          const sectionTitle = rowKey.includes("Matin - Cs PSS")
-                            ? "VACATIONS MATIN"
-                            : rowKey.includes("Apm - Cs PSS")
-                              ? "VACATIONS APRÈS-MIDI"
-                              : rowKey.includes("Astreintes ATL Matin")
-                                ? "ASTREINTES & GARDES"
-                                : rowKey.includes("Hors site - NCT")
-                                  ? "HORS SITE"
-                                  : null
+                          const rowGroup = rowGroupOf(rowKey)
+                          const groupStart = groupStartingAt(globalRowKeys, rowIndex)
 
                           if (rowKey === "Notes du jour") {
                             return (
@@ -3453,21 +3444,32 @@ export function ScheduleApp({
 
                           return (
                             <React.Fragment key={rowKey}>
-                              {sectionTitle && (
-                                <tr className="bg-slate-200">
+                              {groupStart && (
+                                <tr aria-hidden="true">
                                   <td
                                     colSpan={8}
-                                    className="sticky left-0 z-20 p-2 font-bold text-slate-600 text-[10px] tracking-wider bg-slate-200 min-w-[120px] text-[10px] md:text-xs border-r-2 border-slate-300 shadow-[4px_0_8px_-2px_rgba(0,0,0,0.1)]"
+                                    className="p-0"
+                                    style={{ borderTop: `3px solid ${groupStart.accent}`, backgroundColor: groupStart.label }}
                                   >
-                                    {sectionTitle}
+                                    <div
+                                      className="sticky left-0 inline-flex items-center gap-2 px-2 py-1 text-[10px] font-extrabold tracking-[0.12em] md:text-[11px]"
+                                      style={{ color: groupStart.accent }}
+                                    >
+                                      <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: groupStart.accent }} />
+                                      {groupStart.title}
+                                    </div>
                                   </td>
                                 </tr>
                               )}
                               <tr
                                 key={rowKey}
-                                className={`border-b last:border-0 transition-colors ${getRowColor(rowKey)}`}
+                                className={`border-b last:border-0 transition-colors ${rowGroup ? "hover:brightness-[0.97]" : getRowColor(rowKey)}`}
+                                style={rowGroup ? { backgroundColor: rowGroup.tint } : undefined}
                               >
-                                <td className="sticky left-0 z-20 bg-white p-2 font-medium text-slate-700 border-r-2 border-slate-300 text-[11px] truncate max-w-[140px] shadow-[4px_0_8px_-2px_rgba(0,0,0,0.15)] min-w-[120px] text-[10px] md:text-xs">
+                                <td
+                                  className="sticky left-0 z-20 bg-white p-2 font-medium text-slate-700 border-r-2 border-slate-300 text-[11px] truncate max-w-[140px] shadow-[4px_0_8px_-2px_rgba(0,0,0,0.15)] min-w-[120px] text-[10px] md:text-xs"
+                                  style={rowGroup ? { backgroundColor: rowGroup.label, boxShadow: `inset 4px 0 0 ${rowGroup.accent}, 4px 0 8px -2px rgba(0,0,0,0.15)` } : undefined}
+                                >
                                   <span className="mr-1 inline-block w-4 text-center">
                                     {/* @ts-ignore */}
                                     {ACTIVITY_ICONS[

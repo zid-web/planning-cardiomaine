@@ -81,7 +81,6 @@ const EXTERNAL_DOCTORS = {
 
 const OFF_SITE_DAYS: Record<string, string[]> = {
   S: ["LUNDI", "VENDREDI"], // S en IRM lundi et vendredi
-  V: ["MARDI"], // V en CDL mardi matin
   T: ["LUNDI", "MERCREDI"], // T en Scinti lundi et mercredi
   R: ["MARDI"], // R en Scinti mardi
 }

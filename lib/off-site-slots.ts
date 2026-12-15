@@ -2,7 +2,7 @@
  * Créneau (matin / après-midi / journée) des vacations **hors site**.
  *
  * Jusqu'ici la demi-journée était figée dans une table statique : IRM lundi =
- * matin, CDL mardi = matin, Scinti lundi·mardi·mercredi = matin, tout le reste
+ * matin, Scinti lundi·mardi·mercredi = matin, tout le reste
  * « journée entière ». Un médecin en LFB le jeudi bloquait donc sa journée
  * complète alors qu'il n'y est peut-être que le matin.
  *
@@ -27,11 +27,10 @@ export function isOffSiteRow(rowKey: string): boolean {
 /**
  * Créneaux **par défaut** quand la case ne porte pas de choix explicite.
  * Conformes aux notes DOC022 (« Dr Cloitre lundi matin », « Dr Rousseau mardi
- * matin », IRM lundi matin / vendredi après-midi, CDL mardi matin).
+ * matin », IRM lundi matin / vendredi après-midi).
  */
 export const DEFAULT_OFF_SITE_SLOTS: Record<string, Record<string, OffSiteSlot>> = {
   "Hors site - IRM": { LUNDI: "matin", VENDREDI: "apm" },
-  "Hors site - CDL": { MARDI: "matin" },
   "Hors site - Scinti": { LUNDI: "matin", MARDI: "matin", MERCREDI: "matin" },
 }
 

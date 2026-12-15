@@ -30,7 +30,7 @@ function main() {
 
   const periods = buildDefaultActivityMaintenance2026()
   assert.equal(periods.length, 2)
-  assert.deepEqual(periods[0].activities.sort(), ["CDL", "LFB", "PSSL"])
+  assert.deepEqual(periods[0].activities.sort(), ["LFB", "PSSL"])
   assert.deepEqual(periods[1].activities, ["NCT"])
 
   const payload = buildActivityMaintenancePayload()
@@ -39,7 +39,7 @@ function main() {
 
   // Hors site S28–S36
   assert.equal(isActivitySuspendedOnDate("2026-07-06", "LFB"), true)
-  assert.equal(isActivitySuspendedOnDate("2026-09-06", "CDL"), true)
+  assert.equal(isActivitySuspendedOnDate("2026-09-06", "PSSL"), true)
   assert.equal(isActivitySuspendedOnDate("2026-07-05", "LFB"), false)
   assert.equal(isActivitySuspendedOnDate("2026-09-07", "PSSL"), false)
 
@@ -76,13 +76,12 @@ function main() {
     assert.deepEqual(nct31["Hors site - NCT"][day].value, [], `NCT vide ${day} S31`)
   }
 
-  // Clear PSSL/CDL déjà remplis
+  // Clear PSSL déjà rempli
   let filled = generateWeekSchedule("2026-W32", [])
   filled["Hors site - PSSL"].MARDI = { value: ["Z"], type: "doctor", status: "pending" }
-  filled["Hors site - CDL"].MARDI = { value: ["V"], type: "doctor", status: "pending" }
   filled = applyActivityMaintenanceClear(filled, "2026-W32")
   assert.deepEqual(filled["Hors site - PSSL"].MARDI.value, [])
-  assert.deepEqual(filled["Hors site - CDL"].MARDI.value, [])
+  assert.equal(filled["Hors site - CDL"], undefined, "ligne CDL supprimée")
 
   // Pipeline structurel complet S33
   let full = generateWeekSchedule("2026-W33", [])

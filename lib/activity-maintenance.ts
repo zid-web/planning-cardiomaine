@@ -1,11 +1,11 @@
 /**
- * Suspensions d’activité (NCT / hors site PSSL·LFB·CDL) envoyées au solveur
+ * Suspensions d’activité (NCT / hors site PSSL·LFB) envoyées au solveur
  * via `activity_maintenance` — même idée que `room_maintenance` pour Coro.
  */
 
 import { mondayOfIsoWeekKey } from "@/lib/fixed-assignments"
 
-export type ActivityMaintenanceActivity = "NCT" | "PSSL" | "LFB" | "CDL"
+export type ActivityMaintenanceActivity = "NCT" | "PSSL" | "LFB"
 
 export type ActivityMaintenancePeriod = {
   start_date: string // YYYY-MM-DD
@@ -19,7 +19,6 @@ export const ACTIVITY_MAINTENANCE_ACTIVITIES: readonly ActivityMaintenanceActivi
   "NCT",
   "PSSL",
   "LFB",
-  "CDL",
 ] as const
 
 /** Row keys UI ↔ code activité solveur. */
@@ -27,7 +26,6 @@ export const ACTIVITY_MAINTENANCE_ROW_KEYS: Record<ActivityMaintenanceActivity, 
   NCT: "Hors site - NCT",
   PSSL: "Hors site - PSSL",
   LFB: "Hors site - LFB",
-  CDL: "Hors site - CDL",
 }
 
 function padWeek(week: number): string {
@@ -69,7 +67,7 @@ export function isoWeekInclusiveRangeToDates(
 
 /**
  * Calendrier métier 2026 (confirmé 29/07/2026) :
- * - PSSL / LFB / CDL : S28 → S36 inclus
+ * - PSSL / LFB : S28 → S36 inclus
  * - NCT : S31 → S36 inclus
  */
 export function buildDefaultActivityMaintenance2026(): ActivityMaintenancePeriod[] {
@@ -79,7 +77,7 @@ export function buildDefaultActivityMaintenance2026(): ActivityMaintenancePeriod
   if (horsSite) {
     out.push({
       ...horsSite,
-      activities: ["PSSL", "LFB", "CDL"],
+      activities: ["PSSL", "LFB"],
       reason: "Suspension hors site S28–S36 2026",
     })
   }

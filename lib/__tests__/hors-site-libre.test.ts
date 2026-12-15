@@ -11,7 +11,7 @@ import { getNctCalendar, setNctCalendar, isNctClosedOnDate } from "@/lib/nct-cal
 import { generateWeekSchedule } from "@/lib/schedule-utils"
 
 const wk = "2026-W44"
-const HS = ["Hors site - CDL", "Hors site - IRM", "Hors site - Scinti", "Hors site - LFB", "Hors site - PSSL", "Hors site - NCT"]
+const HS = ["Hors site - IRM", "Hors site - Scinti", "Hors site - LFB", "Hors site - PSSL", "Hors site - NCT"]
 
 function main() {
   // Plus aucune fermeture structurelle sur les lignes hors site
@@ -20,10 +20,10 @@ function main() {
 
   // Une case hors site saisie à la main un jour « inhabituel » est conservée
   const s = generateWeekSchedule(wk, [])
-  s["Hors site - CDL"].LUNDI = { value: ["O"], type: "doctor", status: "validated", manualAssignment: true }
+  s["Hors site - Scinti"].JEUDI = { value: ["T"], type: "doctor", status: "validated", manualAssignment: true }
   s["Hors site - PSSL"].MARDI = { value: ["B"], type: "doctor", status: "validated", manualAssignment: true }
   const out = applyStructuralConstraints(s, wk, [])
-  assert.deepEqual(out["Hors site - CDL"].LUNDI.value, ["O"])
+  assert.deepEqual(out["Hors site - Scinti"].JEUDI.value, ["T"])
   assert.deepEqual(out["Hors site - PSSL"].MARDI.value, ["B"])
 
   // Case LFB vidée par l'admin : jamais re-remplie
