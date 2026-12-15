@@ -19,6 +19,7 @@
 import { NCT_DOCTORS } from "@/lib/nct-calendar"
 import { DAYS } from "@/lib/constants"
 import { isListedDoctor } from "@/lib/doctor-code"
+import { wednesdayApmCoroRefusal } from "@/lib/coro-wednesday"
 import { DOC022_FIXED_CLINICAL_SLOTS, isAtlEligibleForCell, isCoroEligibleDoctor, isCoroEligibleForCell } from "@/lib/group-clinical-rules"
 import { HALF_DAY_OFF_APM_ROW, HALF_DAY_OFF_MATIN_ROW, hasHabitualAfternoonOff } from "@/lib/half-day-off"
 import {
@@ -864,6 +865,12 @@ export function canAssignDoctorToSlot(
         reason: "FV n'est éligible qu'à la Coro du jeudi après-midi.",
       }
     }
+    // Mercredi après-midi : M / W seulement si O est en congé (consigne 12/2026)
+    const oAbsentWed =
+      day === "MERCREDI" &&
+      (isDoctorUnavailable("O", dateStr, vacations) || doctorOnRow(schedule, "Congés", day, "O"))
+    const wedRefusal = wednesdayApmCoroRefusal(doctorId, rowKey, day, oAbsentWed)
+    if (wedRefusal) return { allowed: false, reason: wedRefusal }
     // Salle de coro en maintenance sur cette période (bug corrigé le
     // 31/07/2026) : la génération automatique respectait déjà cette
     // suspension, mais la saisie manuelle directe l'ignorait.
