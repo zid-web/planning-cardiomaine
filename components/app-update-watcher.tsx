@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react"
 import { toast } from "sonner"
+import { isAppBusy } from "@/lib/app-busy"
 
 /**
  * Surveille l'arrivée d'une nouvelle version de l'application et évite
@@ -17,20 +18,26 @@ import { toast } from "sonner"
  *    démonte l'arbre entier — écran blanc. On recharge alors une seule fois,
  *    ce qui suffit puisque le nouveau HTML référence les nouveaux chunks.
  *
- * 2. Détection proactive (vérification chaque minute, au retour dans l'app et
+ * 2. Détection proactive (vérification toutes les 30 s, au retour dans l'app et
  *    à l'ouverture) : on compare la version qui a rendu la page à celle
- *    servie par `/api/version`, et on propose de recharger. La comparaison ne
+ *    servie par `/api/version`, et l'app **se recharge toute seule** (consigne
+ *    utilisateur 12/2026 : chaque nouvelle version fusionnée s'applique sans clic). La comparaison ne
  *    passe pas par le service worker : `sw.js` est statique, un déploiement
  *    qui ne le modifie pas ne déclenche aucune mise à jour côté navigateur.
  *    Le worker en attente reste néanmoins un signal complémentaire.
  *
- * Le rechargement n'est jamais imposé dans le cas 2 : une modale d'affectation
- * peut contenir une saisie non enregistrée, c'est à l'utilisateur de choisir
- * son moment.
+ * Rechargement automatique, mais jamais au mauvais moment : on attend qu'aucune
+ * fenêtre (modale) ne soit ouverte, qu'aucun champ de saisie n'ait le focus et
+ * qu'aucun enregistrement / génération ne soit en cours (`lib/app-busy.ts`).
+ * Un bandeau « Mise à jour… » prévient juste avant, avec « Maintenant ».
  */
 
 const VERSION_ENDPOINT = "/api/version"
-const POLL_INTERVAL_MS = 60 * 1000
+const POLL_INTERVAL_MS = 30 * 1000
+/** Délai d'affichage du bandeau avant le rechargement automatique. */
+const AUTO_RELOAD_DELAY_MS = 5 * 1000
+/** Re-vérifie si l'utilisateur est disponible (modale fermée, saisie terminée…). */
+const BUSY_RETRY_MS = 3 * 1000
 /** Première vérification peu après l'ouverture (app installée relancée depuis l'état gelé). */
 const INITIAL_CHECK_DELAY_MS = 3 * 1000
 const CHUNK_RELOAD_KEY = "pwa:chunk-reload-at"
@@ -47,6 +54,30 @@ function isChunkLoadError(value: unknown): boolean {
     /Loading CSS chunk/i.test(message) ||
     /Failed to fetch dynamically imported module/i.test(message) ||
     /error loading dynamically imported module/i.test(message)
+  )
+}
+
+/** Champ de saisie actif (pas un bouton / une case à cocher). */
+function isTypingTarget(el: Element | null): boolean {
+  if (!el) return false
+  const h = el as HTMLElement
+  if (h.isContentEditable) return true
+  if (el.tagName === "TEXTAREA" || el.tagName === "SELECT") return true
+  if (el.tagName !== "INPUT") return false
+  const type = ((el as HTMLInputElement).type || "text").toLowerCase()
+  return !["button", "submit", "reset", "checkbox", "radio", "range", "color", "file", "image"].includes(type)
+}
+
+/**
+ * L'utilisateur est-il en train de faire quelque chose qu'un rechargement
+ * interromprait ? Modale ouverte (Radix `role=dialog` ou nos fenêtres
+ * `fixed inset-0`), saisie en cours, enregistrement ou génération en vol.
+ */
+function isUserBusy(): boolean {
+  if (isAppBusy()) return true
+  if (isTypingTarget(document.activeElement)) return true
+  return Boolean(
+    document.querySelector('[role="dialog"], [role="alertdialog"], [aria-modal="true"], .fixed.inset-0'),
   )
 }
 
@@ -118,14 +149,26 @@ export default function AppUpdateWatcher({ buildId }: { buildId: string }) {
       reloadNow()
     }
 
+    // Nouvelle version : rechargement automatique dès que l'utilisateur est
+    // disponible (pas de modale, pas de saisie, rien en cours d'enregistrement).
+    let autoTimer: number | null = null
+    const tryAutoUpdate = () => {
+      if (cancelled || reloadingRef.current) return
+      if (isUserBusy()) {
+        autoTimer = window.setTimeout(tryAutoUpdate, BUSY_RETRY_MS)
+        return
+      }
+      void applyUpdate()
+    }
     const promptUpdate = () => {
       if (promptShownRef.current || reloadingRef.current) return
       promptShownRef.current = true
-      toast("Nouvelle version disponible", {
-        description: "Rechargez pour appliquer la mise à jour.",
+      toast("Mise à jour de l'application…", {
+        description: "Nouvelle version : rechargement automatique dans quelques secondes.",
         duration: Infinity,
-        action: { label: "Recharger", onClick: () => void applyUpdate() },
+        action: { label: "Maintenant", onClick: () => void applyUpdate() },
       })
+      autoTimer = window.setTimeout(tryAutoUpdate, AUTO_RELOAD_DELAY_MS)
     }
 
     const checkVersion = async () => {
@@ -197,6 +240,7 @@ export default function AppUpdateWatcher({ buildId }: { buildId: string }) {
 
     return () => {
       cancelled = true
+      if (autoTimer) window.clearTimeout(autoTimer)
       window.clearInterval(interval)
       window.clearTimeout(initialCheck)
       window.removeEventListener("pageshow", onVisibility)

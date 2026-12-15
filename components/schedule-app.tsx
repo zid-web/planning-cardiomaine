@@ -84,7 +84,7 @@ import {
 } from "@/lib/slot-blocking"
 import { appendSpecialDoctorLabel } from "@/lib/special-activity-labels"
 import { isIdleHorsSiteGrey, isSlotClosed } from "@/lib/closed-slots"
-import { generateGuardsViaAPI } from "@/app/actions/guard-api-actions"
+import { generateGuardsViaAPI as generateGuardsViaAPIAction } from "@/app/actions/guard-api-actions"
 import { defaultWeekGenerationParams, toSolverWeekGenerationOverrides } from "@/lib/week-generation-params"
 import { mondayOfWeekKey } from "@/lib/semester-guard-slots"
 import { buildPatternStatsFromFull } from "@/lib/pattern-replay"
@@ -126,9 +126,10 @@ import {
 } from "@/components/ui/dialog"
 import {
   getScheduleHistory,
-  saveScheduleToDb,
+  saveScheduleToDb as saveScheduleToDbAction,
   type ScheduleHistoryRow,
 } from "@/app/actions/schedule-actions"
+import { trackBusy } from "@/lib/app-busy"
 import type { ScheduleSaveSource } from "@/lib/schedule-diff"
 import { getLastSundayGuardDoctor, recordLastComboGardeFromSchedule } from "@/app/actions/guard-api-actions"
 import { getMyPrivateNote, getAllPrivateNotesForDate, upsertPrivateNote, deletePrivateNote } from "@/app/actions/private-notes-actions"
@@ -155,6 +156,13 @@ import { VacationsBadge } from "@/components/vacations-badge"
 import { TodayView } from "@/components/today-view"
 import { WeekView } from "@/components/week-view"
 import { DoctorVacation } from "@/lib/types"
+
+// Enregistrements et générations suivis : la mise à jour automatique de l'app
+// attend qu'ils soient terminés avant de recharger (`lib/app-busy.ts`).
+const saveScheduleToDb = (...args: Parameters<typeof saveScheduleToDbAction>) =>
+  trackBusy(saveScheduleToDbAction(...args))
+const generateGuardsViaAPI = (...args: Parameters<typeof generateGuardsViaAPIAction>) =>
+  trackBusy(generateGuardsViaAPIAction(...args))
 
 const VoiceAndUploadPanel = lazy(() =>
   import("@/components/VoiceAndUploadPanel").then((m) => ({ default: m.VoiceAndUploadPanel })),
