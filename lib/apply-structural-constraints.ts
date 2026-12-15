@@ -1007,7 +1007,7 @@ export function applyStructuralConstraints(
   // 11bis) Couplage gardes de semaine (Matin/Midi/Nuit = même médecin)
   next = applyWeekdayGardeCoupling(next, opts.previousSundayGuardDoctor)
 
-  // 11bis-c) Garde Matin lun-ven : I en doublon + médecin de garde en Matin - Cs PSS (4)
+  // 11bis-c) Garde Matin lun-ven : I en doublon ; médecin de garde en Matin - Cs PSS (4) lun/mar/mer/ven (pas le jeudi)
   next = applyGardeMatinInternAndCsPss(next, weekKey, vacations)
   // 11bis-d) U de garde lundi/mardi : pas de Cs Tessée ce jour-là (la garde passe en priorité)
   next = applyUGardePriorityOverCsTessee(next)

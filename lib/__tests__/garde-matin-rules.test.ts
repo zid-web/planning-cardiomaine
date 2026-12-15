@@ -42,6 +42,27 @@ assert.ok(full["Garde Matin"].MARDI.value.includes("I"))
 assert.ok(full["Matin - Cs PSS"].MARDI.value.includes("B"))
 assert.equal(full["Matin - Cs PSS"].MARDI.patientCounts?.B, 4)
 assert.equal(canAssignDoctorToSlot("B", "2026-11-24", "Matin - Cs PSS", "MARDI", full, []).allowed, true)
+// Jeudi : pas de Cs PSS (4) pour le médecin de garde (consigne 12/2026) — I reste en doublon
+{
+  const t: any = generateWeekSchedule(wk, [])
+  t["Garde Matin"].JEUDI = c(["H"])
+  t["Garde Matin"].MERCREDI = c(["Z"])
+  t["Garde Matin"].VENDREDI = c(["G"])
+  const out = applyGardeMatinInternAndCsPss(t, wk)
+  assert.deepEqual(out["Garde Matin"].JEUDI.value, ["H", "I"], "I en doublon le jeudi")
+  assert.ok(!(out["Matin - Cs PSS"].JEUDI.value || []).includes("H"), "jamais de Cs PSS (4) le jeudi")
+  assert.equal(out["Matin - Cs PSS"].JEUDI.patientCounts, undefined)
+  assert.deepEqual(out["Matin - Cs PSS"].MERCREDI.patientCounts, { Z: 4 }, "mercredi : règle active")
+  assert.deepEqual(out["Matin - Cs PSS"].VENDREDI.patientCounts, { G: 4 }, "vendredi : règle active")
+  // Planning déjà enregistré avec un (4) le jeudi : retiré ; un médecin mis à la main sans indice reste
+  const old: any = generateWeekSchedule(wk, [])
+  old["Garde Matin"].JEUDI = c(["H", "I"])
+  old["Matin - Cs PSS"].JEUDI = { ...c(["P", "H"]), patientCounts: { H: 4 } }
+  const cleaned = applyGardeMatinInternAndCsPss(old, wk)
+  assert.deepEqual(cleaned["Matin - Cs PSS"].JEUDI.value, ["P"])
+  assert.equal(cleaned["Matin - Cs PSS"].JEUDI.patientCounts, undefined)
+}
+
 console.log("✅ garde-matin-rules tests passed")
 
 // U de garde le lundi : plus de Cs Tessée ce jour-là (la garde passe en priorité) ; mercredi inchangé
