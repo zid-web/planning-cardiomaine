@@ -250,7 +250,8 @@ function main() {
   assert.equal(isSlotClosed("Apm - EE1", "MERCREDI"), false, "EE1 après-midi reste ouverte")
   assert.equal(isSlotClosed("Matin - EE2", "LUNDI"), false, "EE2 matin reste ouverte")
   // La fermeture Stress historique passe par le même point d'entrée
-  assert.equal(isSlotClosed("Apm - Stress", "MERCREDI"), true)
+  assert.equal(isSlotClosed("Apm - Stress", "VENDREDI"), true)
+  assert.equal(isSlotClosed("Apm - Stress", "MERCREDI"), false, "Stress mercredi apm rouvert")
   assert.equal(isSlotClosed("Apm - Stress", "JEUDI"), false)
 
   sched = generateWeekSchedule(weekKey, [])

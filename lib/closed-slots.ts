@@ -7,7 +7,7 @@
  * - `isCellBlocked` côté UI (case grisée),
  * - `applyClosedSlotsClear` (vidage structurel des cases fermées).
  *
- * Y sont regroupées les fermetures Stress (mercredi / vendredi après-midi,
+ * Y sont regroupées les fermetures Stress (vendredi après-midi,
  * historique) et EE1 matin (consigne utilisateur 26/08/2026 : EE1 n’ouvre le
  * matin que le **jeudi**).
  *
@@ -113,7 +113,7 @@ export function isSlotClosed(rowKey: string, day: string): boolean {
 /** Motif de refus affiché quand la case est fermée. */
 export function closedSlotReason(rowKey: string, day: string): string | null {
   if (isStressSlotClosed(rowKey, day)) {
-    return "Pas de vacation Stress le mercredi ni le vendredi après-midi."
+    return "Pas de vacation Stress le vendredi après-midi."
   }
   if (isStructurallyClosed(rowKey, day)) {
     return STRUCTURAL_CLOSED_REASONS[rowKey] || `Vacation « ${rowKey} » fermée le ${day.toLowerCase()}.`

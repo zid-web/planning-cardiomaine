@@ -2731,7 +2731,7 @@ export function ScheduleApp({
       if (nctDate && !nctCalendar.some((e) => e.date === nctDate)) return true
     }
 
-    // Cases fermées : Stress mercredi/vendredi apm, EE1 matin sauf jeudi
+    // Cases fermées : Stress vendredi apm, EE1 matin sauf jeudi
     if (isSlotClosed(row, day)) return true
 
     // IRM réservée à S : rien à proposer s'il est en congés ce jour-là

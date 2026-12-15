@@ -13,7 +13,7 @@
  *   (`CellData.offSiteSlot`, voir `lib/off-site-slots.ts`) — un médecin hors
  *   site le matin reste donc assignable l’après-midi, et inversement.
  * Val en ETT : toujours **ETT salle 2**, jamais salle 1.
- * Cases fermées (`lib/closed-slots.ts`) : Stress Mer/Ven apm, EE1 matin sauf jeudi.
+ * Cases fermées (`lib/closed-slots.ts`) : Stress Ven apm, EE1 matin sauf jeudi.
  */
 
 import { NCT_DOCTORS } from "@/lib/nct-calendar"
@@ -26,6 +26,7 @@ import {
   isEttPedWithGardeOrAtlMidi,
 } from "@/lib/special-activity-labels"
 import { closedSlotReason, isSlotClosed } from "@/lib/closed-slots"
+import { stressWednesdayApmRefusal } from "@/lib/stress-rules"
 import { hasNctNextDay, isNctClosedOnDate } from "@/lib/nct-calendar"
 import { holidayClosedReason, holidayNameForIsoDate, isHolidayClosedSlot } from "@/lib/holiday-closed"
 import type { DoctorVacation, ScheduleData } from "@/lib/types"
@@ -640,7 +641,13 @@ export function canAssignDoctorToSlot(
     }
   }
 
-  // Cases fermées : Stress Mer/Ven apm, EE1 matin hors jeudi, et les
+  // Stress mercredi après-midi : groupe écho uniquement (remplaçants admis plus haut)
+  if (!isNurse(doctorId)) {
+    const stressWed = stressWednesdayApmRefusal(rowKey, day, doctorId)
+    if (stressWed) return { allowed: false, reason: stressWed }
+  }
+
+  // Cases fermées : Stress Ven apm, EE1 matin hors jeudi, et les
   // fermetures structurelles (rééducation mardi/jeudi, Rythmo lundi/jeudi
   // matin, LFB/PSSL/NCT/Scinti/IRM hors de leurs jours).
   if (isSlotClosed(rowKey, day)) {
