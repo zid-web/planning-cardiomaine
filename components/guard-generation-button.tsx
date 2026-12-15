@@ -3,7 +3,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Loader2, Zap } from 'lucide-react'
-import { generateGuardsViaAPI } from '@/app/actions/guard-api-actions'
+import { generateGuardsViaAPI as generateGuardsViaAPIAction } from '@/app/actions/guard-api-actions'
+import { trackBusy } from '@/lib/app-busy'
 import { DoctorVacation, ScheduleData } from '@/lib/types'
 import { getWeekNumber } from '@/lib/schedule-utils'
 import { parseISO } from 'date-fns'
@@ -12,6 +13,9 @@ import {
   toSolverWeekGenerationOverrides,
 } from '@/lib/week-generation-params'
 import { toast } from 'sonner'
+
+const generateGuardsViaAPI = (...args: Parameters<typeof generateGuardsViaAPIAction>) =>
+  trackBusy(generateGuardsViaAPIAction(...args))
 
 interface GuardGenerationButtonProps {
   weekKey: string
