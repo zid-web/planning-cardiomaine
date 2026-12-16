@@ -120,13 +120,16 @@ export type ValFixedSlot = { row: string; day: string; slot: "matin" | "am" }
  * semaine et statut du 1er jeudi du mois pour D (voir stress-rules.ts,
  * `isFirstThursdayOfMonth`) :
  *
- * Semaine paire : Lun Stress matin+am ; Mar ETT Tessé matin + EE am ;
+ * Lundi (consigne 12/2026) : semaine **impaire** = Val au Stress toute la journée
+ * (Véro absente) ; semaine **paire** = Val absente (Véro présente).
+ *
+ * Semaine paire : Lun absence fixe ; Mar ETT Tessé matin + EE am ;
  * Mer ETT Tessé matin + ETT2 am ; Jeu Stress matin + EE am ;
  * Ven ETT2 matin, absence fixe am.
  * Val est à l'ETT Tessé les mardis et mercredis matin dans les deux parités
  * (consigne 26/08/2026).
  *
- * Semaine impaire : Lun absence fixe ; Mar ETT Tessé matin (am libre/flexible) ;
+ * Semaine impaire : Lun Stress matin+am ; Mar ETT Tessé matin (am libre/flexible) ;
  * Mer ETT Tessé matin + ETT2 am ;
  * Jeu EE matin (D est toujours Stress le matin) + [EE si D fait Stress
  * l'am (1er jeudi du mois), Stress si D fait EE l'am (autres jeudis)] ;
@@ -140,8 +143,7 @@ export function valFixedSlotsForWeek(weekKey: string, isFirstThursday: boolean):
   const odd = isOddIsoWeekLocal(weekKey)
   if (!odd) {
     return [
-      { row: "Matin - Stress", day: "LUNDI", slot: "matin" },
-      { row: "Apm - Stress", day: "LUNDI", slot: "am" },
+      // Lundi : absence fixe (semaine paire, consigne 12/2026) - rien à ajouter.
       { row: "Matin - ETT Tessé", day: "MARDI", slot: "matin" },
       { row: "Apm - EE1", day: "MARDI", slot: "am" },
       { row: "Matin - ETT Tessé", day: "MERCREDI", slot: "matin" },
@@ -154,7 +156,9 @@ export function valFixedSlotsForWeek(weekKey: string, isFirstThursday: boolean):
   }
 // Semaine impaire
   const slots: ValFixedSlot[] = [
-    // Lundi : absence fixe - rien à ajouter.
+    // Lundi : Stress toute la journée (semaine impaire, consigne 12/2026)
+    { row: "Matin - Stress", day: "LUNDI", slot: "matin" },
+    { row: "Apm - Stress", day: "LUNDI", slot: "am" },
     // Val est à l'ETT Tessé les mardis et mercredis matin dans les deux
     // parités (consigne 26/08/2026) : le Stress du mardi matin revient à Véro
     // toutes les semaines et EE1 matin est fermée le mercredi.
@@ -197,10 +201,13 @@ export function lauraFixedSlotsForWeek(weekKey: string): ValFixedSlot[] {
 /**
  * Planning fixe de Véro :
  *
- * Semaine paire : Lun absence fixe ; Mar Stress matin (Val à ETT Tessé) ;
+ * Lundi (consigne 12/2026) : semaine **paire** = Véro au Stress toute la journée
+ * (Val absente) ; semaine **impaire** = Véro absente (Val présente).
+ *
+ * Semaine paire : Lun Stress matin+am ; Mar Stress matin (Val à ETT Tessé) ;
  * Mer Stress matin ; Jeu miroir D (Stress matin + D) ; Ven Stress matin.
  *
- * Semaine impaire : Lun Stress matin+am ; Mar Stress matin ; Mer Stress matin ;
+ * Semaine impaire : Lun absence fixe ; Mar Stress matin ; Mer Stress matin ;
  * Jeu miroir D (Stress matin + D) ; Ven absence fixe.
  * Véro est au Stress **tous** les mardis et mercredis matin (consigne 26/08/2026).
  */
@@ -218,7 +225,9 @@ export function veroFixedSlotsForWeek(weekKey: string, isFirstThursday: boolean)
 
   if (!odd) {
     return [
-      // Lundi : absence fixe - rien à ajouter.
+      // Lundi : Stress toute la journée (semaine paire, consigne 12/2026)
+      { row: "Matin - Stress", day: "LUNDI", slot: "matin" },
+      { row: "Apm - Stress", day: "LUNDI", slot: "am" },
       { row: "Matin - Stress", day: "MARDI", slot: "matin" },
       // Mardi am : libre - non forcé.
       { row: "Matin - Stress", day: "MERCREDI", slot: "matin" },
@@ -229,8 +238,7 @@ export function veroFixedSlotsForWeek(weekKey: string, isFirstThursday: boolean)
     ]
   }
   return [
-    { row: "Matin - Stress", day: "LUNDI", slot: "matin" },
-    { row: "Apm - Stress", day: "LUNDI", slot: "am" },
+    // Lundi : absence fixe (semaine impaire, consigne 12/2026) - rien à ajouter.
     { row: "Matin - Stress", day: "MARDI", slot: "matin" }, // Véro est au Stress tous les mardis matin (consigne 26/08/2026)
     // Mardi am : libre - non forcé.
     { row: "Matin - Stress", day: "MERCREDI", slot: "matin" }, // Mercredi : Véro est sur Stress -> Val est sur EE1
