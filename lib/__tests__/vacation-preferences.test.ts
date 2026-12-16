@@ -813,7 +813,8 @@ function main() {
     const doc2 = ee2.find((d) => d !== "Val")
     // Aucun partenaire imposé par défaut (plus de « Z d'office » avec Val) :
     // le médecin est laissé à l'admin / au solveur, mais reste commun aux deux salles.
-    assert.equal(doc1, undefined, `pas de partenaire automatique sur EE1 ${day}`)
+    // Mardi am des semaines paires : Val + Dr V (consigne 12/2026, lib/tuesday-ee-v.ts).
+    assert.equal(doc1, day === "MARDI" ? "V" : undefined, `partenaire automatique sur EE1 ${day}`)
     assert.equal(doc2, doc1, `même médecin sur les deux salles ${day}`)
   }
 

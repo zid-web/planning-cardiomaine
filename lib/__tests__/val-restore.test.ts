@@ -34,7 +34,7 @@ function main() {
   // Binôme médecin conservé / ajoutable sur Stress et EE
   const paired = generateWeekSchedule(future, [])
   const row = restored["Apm - EE1"] ? "Apm - EE1" : "Matin - EE1"
-  const day = Object.entries(restored[row]).find(([, c]) => c.value.includes("Val"))?.[0] as string
+  const day = Object.entries(restored[row]).find(([d, c]) => d !== "MARDI" && c.value.includes("Val"))?.[0] as string // mardi am pair = V imposé
   paired[row][day] = { value: ["Val", "A"], type: "doctor", status: "validated" }
   const withPartner = applyStructuralConstraints(paired, future, [], { isFreshWeek: false })
   assert.ok(withPartner[row][day].value.includes("A") && withPartner[row][day].value.includes("Val"))

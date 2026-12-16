@@ -20,6 +20,7 @@ import { NCT_DOCTORS } from "@/lib/nct-calendar"
 import { DAYS } from "@/lib/constants"
 import { isListedDoctor } from "@/lib/doctor-code"
 import { wednesdayApmCoroRefusal } from "@/lib/coro-wednesday"
+import { TUESDAY_EE_DOCTOR, tuesdayEeVRefusal } from "@/lib/tuesday-ee-v"
 import { DOC022_FIXED_CLINICAL_SLOTS, isAtlEligibleForCell, isCoroEligibleDoctor, isCoroEligibleForCell } from "@/lib/group-clinical-rules"
 import { HALF_DAY_OFF_APM_ROW, HALF_DAY_OFF_MATIN_ROW, hasHabitualAfternoonOff } from "@/lib/half-day-off"
 import {
@@ -646,6 +647,15 @@ export function canAssignDoctorToSlot(
   if (!isNurse(doctorId)) {
     const stressWed = stressWednesdayApmRefusal(rowKey, day, doctorId)
     if (stressWed) return { allowed: false, reason: stressWed }
+  }
+
+  // Mardi après-midi, semaines paires : EE1 + EE2 = Val + Dr V (V nulle part ailleurs).
+  if (day === "MARDI" && rowKey.startsWith("Apm - ")) {
+    const vAbsent =
+      isDoctorUnavailable(TUESDAY_EE_DOCTOR, dateStr, vacations) ||
+      doctorOnRow(schedule, "Congés", day, TUESDAY_EE_DOCTOR)
+    const tueEe = tuesdayEeVRefusal(doctorId, rowKey, day, dateStr, vAbsent)
+    if (tueEe) return { allowed: false, reason: tueEe }
   }
 
   // Cases fermées : Stress Ven apm, EE1 matin hors jeudi, et les

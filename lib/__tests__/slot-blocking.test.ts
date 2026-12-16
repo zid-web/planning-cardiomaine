@@ -295,10 +295,11 @@ function main() {
   // Exception Z : ½ off apm de récupération (mardi, pas son off habituel du
   // mercredi) reste un simple repère — n'empêche pas l'affectation de Z, et
   // applySlotBlockingStrips ne le retire pas des autres cases.
-  schedule = generateWeekSchedule("2026-W40", [])
+  // Semaine impaire : le mardi am des semaines paires, EE est réservée à Val + V.
+  schedule = generateWeekSchedule("2026-W41", [])
   schedule["1/2 journée off Après-midi"].MARDI = { value: ["Z"], type: "doctor", status: "validated" }
   schedule["Apm - EE1"].MARDI = { value: ["Val"], type: "doctor", status: "validated" }
-  r = canAssignDoctorToSlot("Z", "2026-09-29", "Apm - EE1", "MARDI", schedule, [])
+  r = canAssignDoctorToSlot("Z", "2026-10-06", "Apm - EE1", "MARDI", schedule, [])
   assert.equal(r.allowed, true, "½ off apm de récupération n'empêche pas Z d'être affecté")
   schedule["Apm - EE1"].MARDI = { value: ["Z"], type: "doctor", status: "validated" }
   const afterZRecovery = applySlotBlockingStrips(schedule)
