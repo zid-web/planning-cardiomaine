@@ -123,7 +123,8 @@ export type ValFixedSlot = { row: string; day: string; slot: "matin" | "am" }
  * Lundi (consigne 12/2026) : semaine **impaire** = Val au Stress toute la journée
  * (Véro absente) ; semaine **paire** = Val absente (Véro présente).
  *
- * Semaine paire : Lun absence fixe ; Mar ETT Tessé matin + EE am ;
+ * Semaine paire : Lun absence fixe ; Mar ETT Tessé matin + EE1 et EE2 am
+ * avec le Dr V (consigne 12/2026, voir lib/tuesday-ee-v.ts) ;
  * Mer ETT Tessé matin + ETT2 am ; Jeu Stress matin + EE am ;
  * Ven ETT2 matin, absence fixe am.
  * Val est à l'ETT Tessé les mardis et mercredis matin dans les deux parités
@@ -145,7 +146,9 @@ export function valFixedSlotsForWeek(weekKey: string, isFirstThursday: boolean):
     return [
       // Lundi : absence fixe (semaine paire, consigne 12/2026) - rien à ajouter.
       { row: "Matin - ETT Tessé", day: "MARDI", slot: "matin" },
+      // Mardi am : EE1 + EE2, en binôme avec V (consigne 12/2026)
       { row: "Apm - EE1", day: "MARDI", slot: "am" },
+      { row: "Apm - EE2", day: "MARDI", slot: "am" },
       { row: "Matin - ETT Tessé", day: "MERCREDI", slot: "matin" },
       { row: "Apm - ETT salle 2", day: "MERCREDI", slot: "am" },
       { row: "Matin - Stress", day: "JEUDI", slot: "matin" },
@@ -186,15 +189,13 @@ function isOddIsoWeekLocal(weekKey: string): boolean {
 }
 
 /**
- * Planning fixe de Laura (infirmière) - confirmé utilisateur 31/07/2026 :
- * repli automatique de Véro sur "Stress matin" le vendredi, semaines
- * impaires uniquement (Véro est en absence fixe ce jour-là ces semaines-là).
- * Comme les autres infirmières, Stress reste soumis au binôme obligatoire
- * (voir `nurseRequiresBinome`/`isValidNursePartner`).
+ * Planning fixe de Laura (infirmière) : Stress **tous les vendredis matin**,
+ * semaines paires comme impaires (consigne 12/2026 ; auparavant semaines
+ * impaires seulement, confirmé 31/07/2026). Le Stress du vendredi après-midi
+ * reste fermé. Comme les autres infirmières, Stress reste soumis au binôme
+ * obligatoire (voir `nurseRequiresBinome`/`isValidNursePartner`).
  */
-export function lauraFixedSlotsForWeek(weekKey: string): ValFixedSlot[] {
-  const odd = isOddIsoWeekLocal(weekKey)
-  if (!odd) return []
+export function lauraFixedSlotsForWeek(_weekKey: string): ValFixedSlot[] {
   return [{ row: "Matin - Stress", day: "VENDREDI", slot: "matin" }]
 }
 
@@ -205,7 +206,8 @@ export function lauraFixedSlotsForWeek(weekKey: string): ValFixedSlot[] {
  * (Val absente) ; semaine **impaire** = Véro absente (Val présente).
  *
  * Semaine paire : Lun Stress matin+am ; Mar Stress matin (Val à ETT Tessé) ;
- * Mer Stress matin ; Jeu miroir D (Stress matin + D) ; Ven Stress matin.
+ * Mer Stress matin ; Jeu miroir D (Stress matin + D) ; Ven EE am (le Stress
+ * du vendredi matin revient à Laura, consigne 12/2026).
  *
  * Semaine impaire : Lun absence fixe ; Mar Stress matin ; Mer Stress matin ;
  * Jeu miroir D (Stress matin + D) ; Ven absence fixe.
@@ -233,7 +235,7 @@ export function veroFixedSlotsForWeek(weekKey: string, isFirstThursday: boolean)
       { row: "Matin - Stress", day: "MERCREDI", slot: "matin" },
       // Mercredi am : absence fixe - rien à ajouter.
       ...thursdaySlots,
-      { row: "Matin - Stress", day: "VENDREDI", slot: "matin" },
+      // Vendredi matin : Stress tenu par Laura (consigne 12/2026).
       { row: "Apm - EE1", day: "VENDREDI", slot: "am" },
     ]
   }

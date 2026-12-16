@@ -1,6 +1,7 @@
 import { applyEntreesPssRules } from "@/lib/entrees-pss"
 import { restoreForcedAssignments } from "@/lib/forced-assignments"
 import { applyWednesdayApmCoroRule } from "@/lib/coro-wednesday"
+import { TUESDAY_EE_DOCTOR, applyTuesdayEeVRule } from "@/lib/tuesday-ee-v"
 import { isDoctorUnavailable } from "@/lib/assignment-validation"
 import { applyGardeMatinInternAndCsPss, applySGardePriorityOverEttPed, applyUGardePriorityOverCsTessee } from "@/lib/garde-matin-rules"
 import { applyHolidayClosedClear } from "@/lib/holiday-closed"
@@ -1022,6 +1023,14 @@ export function applyStructuralConstraints(
       Boolean(wedIso && isDoctorUnavailable("O", wedIso, vacations)) ||
       ((next["Congés"]?.MERCREDI?.value ?? []) as string[]).includes("O")
     next = applyWednesdayApmCoroRule(next, oAbsentWed)
+  }
+  // 11bis-g) Mardi après-midi, semaines paires : EE1 + EE2 = Val + Dr V
+  {
+    const tueIso = dateStrForWeekDay(weekKey, "MARDI")
+    const vAbsentTue =
+      Boolean(tueIso && isDoctorUnavailable(TUESDAY_EE_DOCTOR, tueIso, vacations)) ||
+      ((next["Congés"]?.MARDI?.value ?? []) as string[]).includes(TUESDAY_EE_DOCTOR)
+    next = applyTuesdayEeVRule(next, weekKey, vAbsentTue)
   }
 
   // 11bis-a) Calendrier ATL Nuit ré-appliqué après les strips / couplages week-end

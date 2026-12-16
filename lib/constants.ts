@@ -21,7 +21,7 @@ export const DAYS = ["LUNDI", "MARDI", "MERCREDI", "JEUDI", "VENDREDI", "SAMEDI"
 // (voir lib/nurse-rules.ts) - ETT Tessé : Val et personne d'autre, la case
 // est grisée dès qu'elle est prise ailleurs ou absente.
 // Cs Tessée : P, A, FV, Véro, D, R, DAAS n'en font jamais.
-// Laura: infirmière - repli ponctuel pour Véro (Stress vendredi matin uniquement).
+// Laura: infirmière - Stress tous les vendredis matin (consigne 12/2026).
 // IRM: uniquement S — lundi matin + vendredi après-midi (hors vacances)
 // Visite: uniquement U, A, B en rotation hebdomadaire
 // Rythmo: A chaque lundi + jeudi après-midi
