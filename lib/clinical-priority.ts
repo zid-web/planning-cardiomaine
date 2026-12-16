@@ -155,10 +155,10 @@ function enforceCoroPrecedenceAndRules(schedule: ScheduleData): ScheduleData {
   return next
 }
 
-/** 5. U lundi/mardi : pas de Cs Tessée s'il est de garde ce jour-là. */
+/** 5. U : pas de Cs Tessée un jour de semaine où il est de garde. */
 function enforceUCsTesseeGuardRule(schedule: ScheduleData): ScheduleData {
   let next = schedule
-  for (const day of ["LUNDI", "MARDI"] as const) {
+  for (const day of ["LUNDI", "MARDI", "MERCREDI", "JEUDI", "VENDREDI"] as const) {
     const uOnGuard = GARDE_ROWS.some((r) => cellValues(next, r, day).includes("U"))
     if (!uOnGuard) continue
     for (const row of ["Matin - Cs Tessée", "Apm - Cs Tessée"]) {
