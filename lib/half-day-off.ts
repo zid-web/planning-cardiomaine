@@ -124,7 +124,10 @@ export function applyHabitualHalfDaysOff(schedule: ScheduleData): ScheduleData {
       const rowKey = halfDayOffRowForSlot(slot)
       if (!next[rowKey]?.[dayName]) continue
       const cell = next[rowKey][dayName]
-      const expected = [...doctors]
+      // Saisie admin : jamais écrasée (on n'y ajoute que les offs habituels manquants).
+      const expected = cell.manualAssignment
+        ? [...new Set([...doctors, ...(cell.value || [])])]
+        : [...doctors]
       const same =
         (cell.value || []).length === expected.length &&
         expected.every((d, i) => cell.value?.[i] === d)
@@ -149,7 +152,10 @@ function setHalfDayCell(
 ): ScheduleData {
   if (!schedule[rowKey]?.[dayName]) return schedule
   const cell = schedule[rowKey][dayName]
-  const unique = [...new Set(doctors.filter(Boolean))]
+  // Saisie admin conservée : on complète (habituels + récupération), on ne retire rien.
+  const unique = [
+    ...new Set([...doctors, ...(cell.manualAssignment ? cell.value || [] : [])].filter(Boolean)),
+  ]
   const prev = cell.value || []
   const same =
     prev.length === unique.length && unique.every((d, i) => prev[i] === d)
