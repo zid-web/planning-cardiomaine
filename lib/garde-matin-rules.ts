@@ -105,13 +105,15 @@ export function applyGardeMatinInternAndCsPss(
 }
 
 /**
- * U : Cs Tessée fixes le lundi et le mardi, **seulement s'il n'est pas de garde ce jour-là**
- * (la garde passe en priorité — consigne 18/11/2026). Même règle que la génération
+ * U de garde (matin, midi ou nuit) un jour de semaine → retiré de la Cs Tessée
+ * (matin + après-midi) ce jour-là : la garde passe en priorité (consignes 18/11/2026,
+ * étendue à tous les jours de semaine en 12/2026). Même règle que la génération
  * (`enforceUCsTesseeGuardRule`), appliquée ici en permanence, saisies comprises.
+ * Aussi appelée dès la saisie d'une garde dans l'interface.
  */
 export function applyUGardePriorityOverCsTessee(schedule: ScheduleData): ScheduleData {
   let next = schedule
-  for (const day of ["LUNDI", "MARDI"] as const) {
+  for (const day of ["LUNDI", "MARDI", "MERCREDI", "JEUDI", "VENDREDI"] as const) {
     const onGuard = ["Garde Matin", "Garde Midi", "Garde Nuit"].some((r) =>
       ((next[r]?.[day]?.value ?? []) as string[]).includes("U"),
     )

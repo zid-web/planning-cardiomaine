@@ -243,6 +243,7 @@ import {
 } from "@/lib/atl-night-calendar"
 import { loadAtlNightCalendar, saveAtlNightCalendar } from "@/app/actions/atl-night-calendar-actions"
 import { schoolHolidayZoneB } from "@/lib/french-calendar"
+import { applyUGardePriorityOverCsTessee } from "@/lib/garde-matin-rules"
 
 type ChangeRequest = {
   id: string
@@ -1939,6 +1940,16 @@ export function ScheduleApp({
         } else {
           newSchedule = syncRecoveryOffsAfterNightGuardChange(newSchedule, day)
         }
+      }
+    }
+
+    // U posé en garde → retiré tout de suite de la Cs Tessée du même jour (la garde prime).
+    if (/^Garde (Matin|Midi|Nuit)$/.test(row) && (nextCell.value || []).includes("U")) {
+      const csRows = ["Matin - Cs Tessée", "Apm - Cs Tessée"]
+      const had = csRows.filter((r) => (newSchedule[r]?.[day]?.value || []).includes("U"))
+      if (had.length > 0) {
+        newSchedule = applyUGardePriorityOverCsTessee(newSchedule)
+        toast.info(`U de garde : retiré de ${had.join(" et ")}`)
       }
     }
 

@@ -152,3 +152,16 @@ console.log("✅ garde-matin-rules tests passed")
   assert.equal(o["Matin - Cs PSS"].LUNDI.patientCounts, undefined)
   console.log("✅ FV exclu")
 }
+
+// U de garde matin + midi un jeudi (saisie manuelle) : retiré de la Cs Tessée matin et après-midi
+{
+  const t: any = generateWeekSchedule("2027-W04", [])
+  t["Matin - Cs Tessée"].JEUDI = { ...c(["U"]), manualAssignment: true }
+  t["Apm - Cs Tessée"].JEUDI = { ...c(["U", "B"]), manualAssignment: true }
+  t["Garde Matin"].JEUDI = c(["U"])
+  t["Garde Midi"].JEUDI = c(["U"])
+  const o = applyUGardePriorityOverCsTessee(t)
+  assert.deepEqual(o["Matin - Cs Tessée"].JEUDI.value, [])
+  assert.deepEqual(o["Apm - Cs Tessée"].JEUDI.value, ["B"], "les autres médecins restent")
+  console.log("✅ U garde jeudi → Cs Tessée libérée")
+}
