@@ -6,7 +6,7 @@
  * Si un créneau change (autre médecin / jour), mettre à jour SPECIAL_ACTIVITY_RULES.
  */
 
-export type SpecialActivityTag = "ped" | "PM"
+export type SpecialActivityTag = "ped" | "PM" | "compta"
 
 export type SpecialActivityRule = {
   rowKey: string
@@ -39,6 +39,14 @@ export const SPECIAL_ACTIVITY_RULES: readonly SpecialActivityRule[] = [
     doctorId: "P",
     tag: "PM",
     displayName: "Contrôle PM",
+  },
+  {
+    // Rééducation du mardi après-midi = comptabilité de Z (consigne 17/12/2026) : « Z compta »
+    rowKey: "Apm - RÉEDUCATION",
+    day: "MARDI",
+    doctorId: "Z",
+    tag: "compta",
+    displayName: "Compta",
   },
 ] as const
 
@@ -93,6 +101,7 @@ export function appendSpecialDoctorLabel(
 ): string {
   const tag = getSpecialLabel(rowKey, day, doctorId)
   if (!tag) return doctorLabel
+  if (tag === "compta") return `${doctorLabel} compta`
   return `${doctorLabel} (${tag})`
 }
 

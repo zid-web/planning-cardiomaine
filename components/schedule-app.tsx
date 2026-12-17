@@ -2206,6 +2206,10 @@ export function ScheduleApp({
     if (!isAdmin || !selectedCell || !schedule) return
     const current = schedule[selectedCell.row]?.[selectedCell.day]
     const wasClosed = Boolean(current?.closed)
+    if (current?.autoClosed) {
+      toast.message("Case fermée automatiquement (Z absente ou prise ailleurs) : elle se rouvre dès que Z est libre")
+      return
+    }
     // Fermeture temporaire réservée aux cases vides : une case remplie n'est jamais fermée.
     if (!wasClosed && (current?.value?.length ?? 0) > 0) {
       toast.error("Case remplie : retirez d'abord les médecins avant de la fermer temporairement")

@@ -14,6 +14,7 @@ import {
   isActivitySuspendedOnDate,
   type ActivityMaintenanceActivity,
 } from "@/lib/activity-maintenance"
+import { applyReeducCompta, releaseReeducCompta } from "@/lib/reeduc-compta"
 import {
   applyFixedClinicalAssignments,
   applyNurseFixedAssignments,
@@ -917,6 +918,12 @@ export function applyStructuralConstraints(
     next = restoreValFixedAssignments(next, weekKey, vacations)
   }
 
+  // 1quater) Rééducation du mardi après-midi = « Z compta » (consigne 17/12/2026) : Z en est
+  // retirée le temps des règles (sa compta ne bloque jamais une autre tâche), puis reposée en
+  // fin de chaîne — ou case fermée automatiquement si Z est absente / prise ailleurs.
+  const reeducCompta = isFreshWeek || isCurrentOrFutureWeek(weekKey)
+  if (reeducCompta) next = releaseReeducCompta(next)
+
   // 1bis) Stress fermé Ven Apm + D jeudi (1er = Stress apm ; sinon EE1+EE2)
   next = applyStressAndDRules(next, weekKey, vacations, { vacationsReady })
 
@@ -1065,6 +1072,9 @@ export function applyStructuralConstraints(
   // 12bis) Affectations forcées par l'admin : les règles ci-dessus ne les retirent pas
   // (sauf congé / jour férié, gérés dans restoreForcedAssignments)
   next = restoreForcedAssignments(schedule, next, weekKey, vacations)
+
+  // 12ter) « Z compta » en Rééducation mardi apm, ou fermeture automatique (voir 1quater)
+  if (reeducCompta) next = applyReeducCompta(next, weekKey, vacations, schedule)
 
   // 13) Jour férié : plus rien hors ATL / Gardes, quoi qu'ait (re)posé la chaîne.
   // Interne I : jamais hors Garde Matin, quoi qu'ait (re)posé la chaîne.

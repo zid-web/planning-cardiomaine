@@ -12,8 +12,7 @@
  * matin que le **jeudi**).
  *
  * S’y ajoutent les fermetures **structurelles** (`STRUCTURAL_CLOSED_SLOTS`) :
- * les jours où la vacation n’existe tout simplement pas (rééducation mardi et
- * jeudi, LFB/PSSL/NCT hors jeudi, Scinti jeudi et vendredi,
+ * les jours où la vacation n’existe tout simplement pas (rééducation jeudi, LFB/PSSL/NCT hors jeudi, Scinti jeudi et vendredi,
  * IRM hors lundi/vendredi, Rythmo lundi et jeudi matin). Elles n’étaient
  * jusqu’ici déclarées que dans l’affichage (`isCellBlocked`) : le moteur les
  * ignorait, si bien qu’un résultat de solveur ou un import pouvait poser un
@@ -47,7 +46,8 @@ export const CLOSED_SLOTS: Record<string, readonly string[]> = {
  * Miroir de ce que l’affichage grisait déjà — désormais source unique.
  */
 export const STRUCTURAL_CLOSED_SLOTS: Record<string, readonly string[]> = {
-  "Apm - RÉEDUCATION": ["MARDI", "JEUDI"],
+  // Mardi après-midi ouvert : « Z compta » (consigne 17/12/2026, lib/reeduc-compta.ts)
+  "Apm - RÉEDUCATION": ["JEUDI"],
   "Matin - Rythmo": ["LUNDI", "JEUDI"],
   // « Hors site » : plus aucune fermeture structurelle (consigne utilisateur) — toutes ces
   // cases sont librement modifiables ou vides. Seule exception : « Hors site - NCT »,
@@ -94,7 +94,7 @@ export function isIdleHorsSiteGrey(rowKey: string, day: string, hasAssignee: boo
 
 /** Motif affiché pour une fermeture structurelle. */
 const STRUCTURAL_CLOSED_REASONS: Record<string, string> = {
-  "Apm - RÉEDUCATION": "Pas de rééducation le mardi ni le jeudi.",
+  "Apm - RÉEDUCATION": "Pas de rééducation le jeudi.",
   "Matin - Rythmo": "Rythmo non disponible le lundi matin et le jeudi matin.",
 }
 
@@ -169,7 +169,7 @@ export function applyTemporaryClosedClear(schedule: ScheduleData, source: Schedu
   for (const [rowKey, days] of Object.entries(source)) {
     if (!days) continue
     for (const [day, src] of Object.entries(days)) {
-      if (!src?.closed) continue
+      if (!src?.closed || src.autoClosed) continue // fermeture auto : recalculée à chaque passage
       const cell = next[rowKey]?.[day] ?? src
       if (
         cell.closed &&
