@@ -46,6 +46,8 @@ import {
   Wifi,
   WifiOff,
   X,
+  Lock,
+  Unlock,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -1803,6 +1805,11 @@ export function ScheduleApp({
 
   const handleCellClick = (rowKey: string, day: string) => {
     if (isCellBlocked(rowKey, day)) return
+    // Case fermée temporairement : seul l'admin l'ouvre (pour la rouvrir)
+    if (!isAdmin && schedule?.[rowKey]?.[day]?.closed) {
+      toast.info("Case fermée temporairement")
+      return
+    }
 
     if (!isAdmin) {
       const cellValues = schedule?.[rowKey]?.[day]?.value || []
@@ -2185,6 +2192,35 @@ export function ScheduleApp({
     if (droppedProposals.length) {
       toast.info(`Saisie prioritaire — proposition retirée : ${droppedProposals.join(", ")}`)
     }
+  }
+
+  /**
+   * Fermer / rouvrir temporairement la case sélectionnée (admin). Fermée : vidée, affichée
+   * « Fermée » d'une couleur distincte, jamais assignable ni proposée. Rouverte : vide, libre.
+   */
+  const toggleSelectedCellClosed = () => {
+    if (!isAdmin || !selectedCell || !schedule) return
+    const wasClosed = Boolean(schedule[selectedCell.row]?.[selectedCell.day]?.closed)
+    patchSelectedCell(
+      (cell) => ({
+        ...cell,
+        value: [],
+        type: "empty",
+        status: "validated",
+        closed: wasClosed ? undefined : true,
+        manuallyCleared: true,
+        remplacant: undefined,
+        forced: undefined,
+        patientCounts: undefined,
+        request: undefined,
+      }),
+      { closeModal: true },
+    )
+    toast.success(
+      wasClosed
+        ? `${selectedCell.row} (${selectedCell.day.toLowerCase()}) rouverte`
+        : `${selectedCell.row} (${selectedCell.day.toLowerCase()}) fermée temporairement`,
+    )
   }
 
   const addRemplacantToCell = () => {
@@ -3571,6 +3607,8 @@ export function ScheduleApp({
                                   const idleHorsSite =
                                     !cellBlocked && isIdleHorsSiteGrey(rowKey, day, displayAssignees.length > 0)
                                   const isMyShift = Boolean(highlightMyShifts && doctorCode && displayAssignees.includes(doctorCode))
+                                  // Fermée temporairement par l'admin : couleur distincte, cliquable pour rouvrir
+                                  const tempClosed = !cellBlocked && Boolean(cellData.closed)
 
                                   return (
                                     <td
@@ -3583,6 +3621,8 @@ export function ScheduleApp({
                                         isHoliday && "bg-rose-50 border-l-4 border-r-4 border-rose-300",
                                         schoolHoliday && !cellBlocked && "bg-amber-50",
                                         idleHorsSite && "bg-slate-300/80 hover:bg-slate-300",
+                                        tempClosed &&
+                                          "bg-stone-300 hover:bg-stone-300/80 bg-[repeating-linear-gradient(45deg,transparent_0_6px,rgba(120,113,108,0.18)_6px_12px)]",
                                         isMyShift && !cellBlocked && "bg-blue-100/90 ring-2 ring-blue-600 shadow-sm z-10 font-bold",
                                         // Proposition solveur « Générer » — distincte des fixes (validated)
                                         // et des demandes de changement (anneau orange sur badge).
@@ -3604,6 +3644,7 @@ export function ScheduleApp({
                                       title={
                                         holidayName ||
                                         (schoolHoliday ? `Vacances scolaires zone B : ${schoolHoliday.name}` : "") ||
+                                        (tempClosed ? "Case fermée temporairement" + (isAdmin ? " — cliquer pour rouvrir" : "") : "") ||
                                         (idleHorsSite ? "Hors jour d'affectation — cliquer pour saisir" : "") ||
                                         (cellBlocked
                                           ? "Case bloquée"
@@ -3640,8 +3681,15 @@ export function ScheduleApp({
                                           Prop.
                                         </span>
                                       )}
+                                      {tempClosed && (
+                                        <div className="flex h-full items-center justify-center">
+                                          <span className="rounded bg-stone-600 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">
+                                            Fermée
+                                          </span>
+                                        </div>
+                                      )}
                                       {/* Existing cell content (initiales + remplaçant) */}
-                                      {!cellBlocked && (
+                                      {!cellBlocked && !tempClosed && (
                                         <div className="flex flex-wrap gap-0.5 justify-center items-center content-center h-full max-h-full overflow-visible">
                                           {[...new Set(displayAssignees)].map((doc: string) => {
                                             const dayDate = new Date(`${isoWeekStart}T12:00:00`)
@@ -3874,7 +3922,23 @@ export function ScheduleApp({
               )}
             </div>
 
-            {isAdmin ? (
+            {isAdmin && schedule[selectedCell.row]?.[selectedCell.day]?.closed ? (
+              <div className="mb-4 rounded-lg border border-stone-300 bg-stone-200/80 p-3 text-center">
+                <p className="text-sm font-bold text-stone-700">Case fermée temporairement</p>
+                <p className="mt-0.5 text-[11px] text-stone-600">
+                  Aucun médecin ne peut y être affecté ni proposé tant qu’elle est fermée.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="mt-2 w-full border-stone-400 text-stone-800 hover:bg-stone-100"
+                  onClick={toggleSelectedCellClosed}
+                >
+                  <Unlock className="mr-2 size-4" />
+                  Rouvrir la case
+                </Button>
+              </div>
+            ) : isAdmin ? (
               <>
                 <div className="grid grid-cols-4 gap-2 mb-3 max-h-[220px] overflow-y-auto">
                   {DOCTORS.map((doc) => {
@@ -4086,6 +4150,16 @@ export function ScheduleApp({
                     </Button>
                   </div>
                 </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="mb-4 w-full border-stone-300 bg-stone-100 text-stone-700 hover:bg-stone-200"
+                  onClick={toggleSelectedCellClosed}
+                  title="La case est vidée et affichée « Fermée » jusqu’à sa réouverture"
+                >
+                  <Lock className="mr-2 size-4" />
+                  Fermer temporairement la case
+                </Button>
               </>
             ) : (
               <div className="mb-4 text-center text-sm text-slate-500 py-2">

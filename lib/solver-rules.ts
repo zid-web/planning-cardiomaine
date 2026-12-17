@@ -10,7 +10,7 @@
 
 import { DAYS } from "@/lib/constants"
 import { dateStrForWeekDay } from "@/lib/fixed-assignments"
-import { closedSlotReason, HORS_SITE_USUAL_DAYS, isSlotClosed } from "@/lib/closed-slots"
+import { closedSlotReason, HORS_SITE_USUAL_DAYS, isCellTemporarilyClosed, isSlotClosed } from "@/lib/closed-slots"
 import { holidayClosedReason, holidayNameForWeekDay, isHolidayClosedSlot } from "@/lib/holiday-closed"
 import { isNctClosedOnDate } from "@/lib/nct-calendar"
 import { NIGHT_GUARD_DAY_RULES, NO_FRIDAY_NIGHT_GUARD } from "@/lib/guard-scheduler"
@@ -40,6 +40,8 @@ export function buildSolverRulesPayload(
       if (row === "Notes du jour") continue
       if (isHolidayClosedSlot(row, holiday)) {
         closed.push({ row, day, reason: holidayClosedReason(holiday as string) })
+      } else if (isCellTemporarilyClosed(schedule, row, day)) {
+        closed.push({ row, day, reason: "case fermée temporairement par l'admin" })
       } else if (isSlotClosed(row, day)) {
         closed.push({ row, day, reason: closedSlotReason(row, day) ?? "fermé" })
       } else if (row === "Hors site - NCT" && isNctClosedOnDate(iso)) {

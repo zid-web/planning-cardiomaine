@@ -16,6 +16,12 @@ export type CellData = {
    */
   manuallyCleared?: boolean
   /**
+   * Case **fermée temporairement** par un admin (modale « Modifier l'affectation ») :
+   * affichée « Fermée » d'une couleur distincte, jamais assignable ni proposée par le
+   * solveur, jusqu'à sa réouverture.
+   */
+  closed?: boolean
+  /**
    * True si le contenu de la case a été posé par un admin (modale
    * d'affectation). Les remplissages structurels « souples » (ex. roulement
    * CH / W-O-M des astreintes ATL) ne réécrivent jamais une telle case :
