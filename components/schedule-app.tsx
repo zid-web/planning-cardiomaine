@@ -1851,7 +1851,7 @@ export function ScheduleApp({
 
   const patchSelectedCell = (
     patch: (cell: CellData) => CellData,
-    opts?: { closeModal?: boolean; baseSchedule?: ScheduleData },
+    opts?: { closeModal?: boolean; baseSchedule?: ScheduleData; postProcess?: (s: ScheduleData) => ScheduleData },
   ) => {
     if (!isAdmin || !selectedCell || !schedule) return
     // Planning de départ : celui affiché, ou une version déjà ajustée par l'appelant
@@ -1991,6 +1991,7 @@ export function ScheduleApp({
       }
     }
 
+    if (opts?.postProcess) newSchedule = opts.postProcess(newSchedule)
     void updateSchedule(newSchedule)
     if (opts?.closeModal) {
       setSelectedCell(null)
@@ -2169,7 +2170,18 @@ export function ScheduleApp({
               }
             : undefined,
       }
-    }, { baseSchedule: workSchedule })
+    }, {
+      baseSchedule: workSchedule,
+      // Propositions « Générer » affichées : la saisie est prise en compte et les propositions
+      // se réajustent autour d'elle (médecin déplacé reproposé ailleurs, trous comblés, une
+      // tâche par jour) — les cases validées / saisies ne bougent jamais.
+      postProcess: (s) =>
+        countSolverProposalCells(s) > 0
+          ? applyClinicalRotationRules(s, weekKey, vacations, buildPatternStatsFromFull(fullScheduleRef.current, weekKey), {
+              previousSundayGuardDoctor,
+            })
+          : s,
+    })
     if (droppedProposals.length) {
       toast.info(`Saisie prioritaire — proposition retirée : ${droppedProposals.join(", ")}`)
     }
