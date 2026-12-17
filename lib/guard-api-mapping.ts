@@ -547,6 +547,8 @@ export function mergeSolverWeekIntoExisting(
         const genVals = Array.isArray(genCell.value) ? genCell.value : [];
         if (!genVals.length) continue;
         const existingCell = existingRow[day];
+        // Case fermée temporairement par l'admin : jamais de proposition
+        if (existingCell?.closed) continue;
         const existingVals = Array.isArray(existingCell?.value) ? existingCell.value : [];
         const existingListed = existingVals.filter(
           (d) => Boolean(d) && isListedDoctor(d) && !NURSES.has(d),
@@ -595,7 +597,7 @@ export function mergeSolverWeekIntoExisting(
       const existingCell = existingRow[day];
       const hasExisting =
         Array.isArray(existingCell?.value) && existingCell.value.length > 0;
-      if (!hasExisting && generatedRow[day]) {
+      if (!hasExisting && !existingCell?.closed && generatedRow[day]) {
         const gen = generatedRow[day];
         mergedRow[day] = {
           ...gen,

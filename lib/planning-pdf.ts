@@ -378,6 +378,12 @@ export async function buildPlanningPdf(
         page.drawRectangle({ x, y: top - rowH, width: colW, height: rowH, color: tw([0, 0, 0], 0.4) })
         return
       }
+      // Case fermée temporairement par l'admin : couleur distincte + « Fermée »
+      if (cell.closed) {
+        page.drawRectangle({ x, y: top - rowH, width: colW, height: rowH, color: tw([214, 211, 209]) })
+        centered("Fermée", x + colW / 2, top - rowH + textBase(6.5), 6.5, font, tw([68, 64, 60]))
+        return
+      }
       if (isIdleHorsSiteGrey(rowKey, d.day, assignees.length > 0)) {
         page.drawRectangle({ x, y: top - rowH, width: colW, height: rowH, color: tw([203, 213, 225], 0.8) })
       } else if (d.holiday) page.drawRectangle({ x, y: top - rowH, width: colW, height: rowH, color: tw([255, 241, 242]) })

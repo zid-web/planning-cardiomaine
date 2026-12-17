@@ -27,7 +27,7 @@ import {
   appendSpecialDoctorLabel,
   isEttPedWithGardeOrAtlMidi,
 } from "@/lib/special-activity-labels"
-import { closedSlotReason, isSlotClosed } from "@/lib/closed-slots"
+import { closedSlotReason, isCellTemporarilyClosed, isSlotClosed, TEMPORARILY_CLOSED_REASON } from "@/lib/closed-slots"
 import { stressWednesdayApmRefusal } from "@/lib/stress-rules"
 import { hasNctNextDay, isNctClosedOnDate } from "@/lib/nct-calendar"
 import { holidayClosedReason, holidayNameForIsoDate, isHolidayClosedSlot } from "@/lib/holiday-closed"
@@ -636,6 +636,11 @@ export function canAssignDoctorToSlot(
   const holiday = holidayNameForIsoDate(dateStr)
   if (isHolidayClosedSlot(rowKey, holiday)) {
     return { allowed: false, reason: holidayClosedReason(holiday as string) }
+  }
+
+  // Case fermée temporairement par l'admin : personne (remplaçant compris).
+  if (isCellTemporarilyClosed(schedule, rowKey, day)) {
+    return { allowed: false, reason: TEMPORARILY_CLOSED_REASON }
   }
 
   // NCT : pilotée uniquement par le calendrier NCT — fermée aux dates sans vacation ouverte.

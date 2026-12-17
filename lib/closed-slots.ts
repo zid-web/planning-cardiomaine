@@ -151,3 +151,52 @@ export function applyClosedSlotsClear(schedule: ScheduleData): ScheduleData {
   }
   return next
 }
+
+/** Case fermée temporairement par l'admin (`CellData.closed`). */
+export function isCellTemporarilyClosed(schedule: ScheduleData | null | undefined, rowKey: string, day: string): boolean {
+  return Boolean(schedule?.[rowKey]?.[day]?.closed)
+}
+
+export const TEMPORARILY_CLOSED_REASON = "Case fermée temporairement (rouvrir la case pour y affecter un médecin)."
+
+/**
+ * Vide les cases fermées temporairement (idempotent) : rien ne peut y être posé.
+ * `source` : planning d'où lire les fermetures (par défaut `schedule`) — permet de
+ * rétablir une fermeture qu'une règle aurait réécrite en recréant la case.
+ */
+export function applyTemporaryClosedClear(schedule: ScheduleData, source: ScheduleData = schedule): ScheduleData {
+  let next = schedule
+  for (const [rowKey, days] of Object.entries(source)) {
+    if (!days) continue
+    for (const [day, src] of Object.entries(days)) {
+      if (!src?.closed) continue
+      const cell = next[rowKey]?.[day] ?? src
+      if (
+        cell.closed &&
+        cell.manuallyCleared &&
+        (cell.value || []).length === 0 &&
+        !cell.remplacant &&
+        !cell.forced &&
+        !cell.patientCounts
+      ) continue
+      next = {
+        ...next,
+        [rowKey]: {
+          ...next[rowKey],
+          [day]: {
+            ...cell,
+            value: [],
+            type: "empty",
+            closed: true,
+            manuallyCleared: true,
+            manualAssignment: false,
+            remplacant: undefined,
+            forced: undefined,
+            patientCounts: undefined,
+          },
+        },
+      }
+    }
+  }
+  return next
+}

@@ -37,7 +37,7 @@ import {
 import { getNctCalendar } from "@/lib/nct-calendar"
 import { applyAtlNightCalendarToWeek, applyWeekendComboFromGardes } from "@/lib/atl-night-calendar"
 import type { CellData, DoctorVacation, ScheduleData } from "@/lib/types"
-import { applyClosedSlotsClear } from "@/lib/closed-slots"
+import { applyClosedSlotsClear, applyTemporaryClosedClear } from "@/lib/closed-slots"
 import { lfbDoctorForWeekNum } from "@/lib/week-generation-params"
 import type { EquityCounts } from "@/lib/equity-tracking"
 import { adjacentWeekdayNightGuard, applySlotBlockingStrips } from "@/lib/slot-blocking"
@@ -1063,7 +1063,8 @@ export function applyStructuralConstraints(
 
   // 13) Jour férié : plus rien hors ATL / Gardes, quoi qu'ait (re)posé la chaîne.
   // Interne I : jamais hors Garde Matin, quoi qu'ait (re)posé la chaîne.
-  return stripInternFromOtherRows(applyHolidayClosedClear(next, weekKey))
+  // Cases fermées temporairement par l'admin : toujours vides.
+  return applyTemporaryClosedClear(stripInternFromOtherRows(applyHolidayClosedClear(next, weekKey)), schedule)
 }
 
 /**
