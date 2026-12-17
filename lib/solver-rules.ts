@@ -10,6 +10,7 @@
 
 import { DAYS } from "@/lib/constants"
 import { dateStrForWeekDay } from "@/lib/fixed-assignments"
+import { PRE_OP_ENTREES_POOL } from "@/lib/entrees-pss"
 import { closedSlotReason, HORS_SITE_USUAL_DAYS, isCellTemporarilyClosed, isSlotClosed } from "@/lib/closed-slots"
 import { holidayClosedReason, holidayNameForWeekDay, isHolidayClosedSlot } from "@/lib/holiday-closed"
 import { isNctClosedOnDate } from "@/lib/nct-calendar"
@@ -132,7 +133,9 @@ export function buildSolverRulesPayload(
       row: "Entrées PSS",
       pair_days: ["LUNDI", "MARDI"], // médecin de garde d'après-midi (Garde Midi) + 1 autre médecin
       solo_days: ["MERCREDI", "JEUDI", "VENDREDI"], // uniquement le médecin de garde d'après-midi
+      pool: [...PRE_OP_ENTREES_POOL], // seuls médecins du roulement (Pré-op et Entrées PSS)
     },
+    pre_op: { row: "Pré-op", pool: [...PRE_OP_ENTREES_POOL] },
     hors_site_usual_days: HORS_SITE_USUAL_DAYS,
   }
 }

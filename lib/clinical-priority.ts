@@ -21,6 +21,7 @@
 import { dateStrForWeekDay } from "@/lib/fixed-assignments"
 import { canAssignDoctorToSlot, type AssignmentContext } from "@/lib/slot-blocking"
 import { isSolverProposalCell } from "@/lib/guard-api-mapping"
+import { PRE_OP_ENTREES_POOL } from "@/lib/entrees-pss"
 import { isListedDoctor } from "@/lib/doctor-code"
 import { isOutsideUsualHorsSiteDay } from "@/lib/closed-slots"
 import { dominantHabit, learnedCandidates, learnedPartners, learnedRowsForDoctor, REPLAY_ROWS, usuallyPresentOnDay, type PatternStats } from "@/lib/pattern-replay"
@@ -37,7 +38,8 @@ const CORO_GROUP = ["M", "O", "W"] as const
 const ECHO_GROUP = ["H", "Z", "G", "B", "S"] as const
 const CS_PSS_EXCLUDED = ["U", "B", "S"]
 const GARDE_ROWS = ["Garde Matin", "Garde Midi", "Garde Nuit"] as const
-const PRE_OP_POOL = ["A", "H", "W", "B", "Z", "K", "G", "S"] as const
+// Roulement Pré-op / Entrées PSS (consigne 17/12/2026) — voir lib/entrees-pss.ts
+const PRE_OP_POOL = PRE_OP_ENTREES_POOL
 
 function rot<T>(arr: readonly T[], k: number): T[] {
   if (arr.length === 0) return []
