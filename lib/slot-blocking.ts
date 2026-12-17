@@ -30,6 +30,7 @@ import {
 import { closedSlotReason, isCellTemporarilyClosed, isSlotClosed, TEMPORARILY_CLOSED_REASON } from "@/lib/closed-slots"
 import { stressWednesdayApmRefusal } from "@/lib/stress-rules"
 import { isRythmoEtoHalfPair, rythmoEtoLabelSuffix } from "@/lib/rythmo-eto"
+import { isInPreOpEntreesPool, isPreOpOrEntreesRow, PRE_OP_ENTREES_POOL } from "@/lib/entrees-pss"
 import { hasNctNextDay, isNctClosedOnDate } from "@/lib/nct-calendar"
 import { holidayClosedReason, holidayNameForIsoDate, isHolidayClosedSlot } from "@/lib/holiday-closed"
 import type { DoctorVacation, ScheduleData } from "@/lib/types"
@@ -660,6 +661,14 @@ export function canAssignDoctorToSlot(
   // Remplaçant texte libre : pas de règles listées
   if (!isListedDoctor(doctorId)) {
     return { allowed: true }
+  }
+
+  // Pré-op et Entrées PSS : roulement limité (consigne 17/12/2026)
+  if (isPreOpOrEntreesRow(rowKey) && !isInPreOpEntreesPool(doctorId)) {
+    return {
+      allowed: false,
+      reason: `${doctorId} ne participe pas au roulement ${rowKey} (${PRE_OP_ENTREES_POOL.join(", ")}).`,
+    }
   }
 
   // K est exclu d'office le Lundi et le Vendredi (règle fixe indisponibilité permanente)
