@@ -1020,9 +1020,11 @@ function main() {
     }
   }
   // Le pool de propositions du solveur reste entièrement assignable
+  // (hors médecin de Visite ce matin-là : Visite + Cs Tessée interdit, consigne 17/12/2026)
+  const tesseNoVisite: any = { ...tesseSolo, "Matin - Visite": {} }
   for (const doc of ["B", "S", "V", "U"]) {
     assert.equal(
-      canAssignDoctorToSlot(doc, "2026-09-03", "Matin - Cs Tessée", "JEUDI", tesseSolo, []).allowed,
+      canAssignDoctorToSlot(doc, "2026-09-03", "Matin - Cs Tessée", "JEUDI", tesseNoVisite, []).allowed,
       true,
       `${doc} doit rester assignable en Cs Tessée`,
     )
