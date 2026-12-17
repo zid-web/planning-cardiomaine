@@ -91,15 +91,17 @@ function isEeRow(rowKey: string): boolean {
 
 /**
  * Un médecin donné peut-il être le partenaire d'une infirmière sur cette ligne ?
- * `nurseId` : l'infirmière concernée — Val n'est soumise à aucun pool.
+ * `nurseId` : l'infirmière concernée — aucune infirmière n'est soumise à un pool (tous les médecins).
  */
 export function isValidNursePartner(
   doctorId: string,
   rowKey: string,
   nurseId?: string,
 ): boolean {
-  // Val peut être en binôme avec n'importe quel médecin (consigne 05/10/2026).
-  if (nurseId === "Val") return !isNurse(doctorId) && doctorId !== "CH"
+  // Val (consigne 05/10/2026), puis Véro et Laura (consigne 12/2026) : binôme
+  // possible avec n'importe quel médecin. Les pools ci-dessus ne servent plus
+  // qu'aux préférences et au repli sans infirmière connue.
+  if (nurseId && isNurse(nurseId)) return !isNurse(doctorId) && doctorId !== "CH"
   if (isStressRow(rowKey)) return STRESS_PARTNER_POOL.includes(doctorId)
   if (isEeRow(rowKey)) return EE_PARTNER_POOL.includes(doctorId)
   return false

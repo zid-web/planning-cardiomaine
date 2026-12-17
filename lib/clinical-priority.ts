@@ -24,6 +24,7 @@ import { isSolverProposalCell } from "@/lib/guard-api-mapping"
 import { isListedDoctor } from "@/lib/doctor-code"
 import { isOutsideUsualHorsSiteDay } from "@/lib/closed-slots"
 import { learnedCandidates, learnedPartners, type PatternStats } from "@/lib/pattern-replay"
+import { isValidNursePartner } from "@/lib/nurse-rules"
 import { DOC022_CLINICAL_ELIGIBILITY } from "@/lib/group-clinical-rules"
 import { DAYS, NURSES } from "@/lib/constants"
 import { doctorsOnStress, isStressRow, STRESS_ROWS } from "@/lib/stress-weekly"
@@ -554,6 +555,22 @@ function fillNursePartnersFromHistory(
 ): ScheduleData {
   if (!stats) return schedule
   let next = schedule
+  // Rotation (consigne 12/2026 : plus de Z systématique) : nombre de demi-journées
+  // où chaque médecin accompagne déjà une infirmière cette semaine.
+  const partnerHalves = new Map<string, Set<string>>()
+  const notePartner = (doc: string, row: string, day: string) => {
+    const half = `${day}|${row.startsWith("Matin") ? "matin" : "am"}`
+    if (!partnerHalves.has(doc)) partnerHalves.set(doc, new Set())
+    partnerHalves.get(doc)!.add(half)
+  }
+  for (const row of NURSE_BINOME_ROWS_REPLAY) {
+    for (const day of WEEKDAYS) {
+      const values = next[row]?.[day]?.value || []
+      if (!values.some((v) => (NURSES as readonly string[]).includes(v))) continue
+      for (const v of values) if (!(NURSES as readonly string[]).includes(v)) notePartner(v, row, day)
+    }
+  }
+  const usage = (doc: string) => partnerHalves.get(doc)?.size ?? 0
   for (const row of NURSE_BINOME_ROWS_REPLAY) {
     for (const day of WEEKDAYS) {
       const cell = next[row]?.[day]
@@ -563,10 +580,13 @@ function fillNursePartnersFromHistory(
       if (nurses.length === 0 || values.some((v) => !(NURSES as readonly string[]).includes(v))) continue
       if (cell.status !== "pending" && cell.manualAssignment) continue
       const nurse = nurses[0]
-      const partner = learnedPartners(stats, row, day, nurse).find(
-        (d) => isEligibleForRow(row, d) && canAssign(next, weekKey, d, row, day, vacations),
-      )
+      // Tous les médecins sont des binômes valides ; parmi ceux appris, le moins
+      // sollicité cette semaine passe en premier (tri stable : l'historique départage).
+      const partner = learnedPartners(stats, row, day, nurse)
+        .filter((d) => isValidNursePartner(d, row, nurse) && canAssign(next, weekKey, d, row, day, vacations))
+        .sort((a, b) => usage(a) - usage(b))[0]
       if (!partner) continue
+      notePartner(partner, row, day)
       next = withCell(next, row, day, { ...cell, value: [...values, partner], type: "doctor", status: "pending" })
     }
   }
