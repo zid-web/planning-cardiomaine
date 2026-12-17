@@ -199,3 +199,19 @@ console.log("✅ garde-matin-rules tests passed")
   assert.equal(canAssignDoctorToSlot("B", "2027-01-26", "Matin - Cs Tessée", "MARDI", s, []).allowed, true)
   console.log("✅ garde manuelle → Cs Tessée refusée à la génération")
 }
+
+// Médecin de Visite cette semaine (U, B, A) de Garde Matin : pas de Cs PSS (4), la Visite prime
+for (const doc of ["U", "B", "A"]) {
+  const wk = "2027-W04"
+  const s: any = generateWeekSchedule(wk, [])
+  for (const d of ["LUNDI", "MARDI", "MERCREDI", "JEUDI", "VENDREDI"]) s["Matin - Visite"][d] = c([doc])
+  s["Garde Matin"].MARDI = c([doc])
+  s["Garde Matin"].LUNDI = c(["G"])
+  const o = applyGardeMatinInternAndCsPss(s, wk)
+  assert.ok(!(o["Matin - Cs PSS"].MARDI.value ?? []).includes(doc), `${doc} : pas de Cs PSS (4)`)
+  assert.ok(o["Matin - Cs PSS"].LUNDI.value.includes("G"), "les autres gardes gardent la règle")
+  // Cs PSS (4) posée avant (ancienne règle) : retirée
+  const prev: any = { ...s, "Matin - Cs PSS": { ...s["Matin - Cs PSS"], MARDI: { ...c([doc]), patientCounts: { [doc]: 4 } } } }
+  assert.deepEqual(applyGardeMatinInternAndCsPss(prev, wk)["Matin - Cs PSS"].MARDI.value, [])
+}
+console.log("✅ Visite prioritaire sur Cs PSS (4)")
