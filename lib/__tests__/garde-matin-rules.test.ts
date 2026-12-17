@@ -165,3 +165,37 @@ console.log("✅ garde-matin-rules tests passed")
   assert.deepEqual(o["Apm - Cs Tessée"].JEUDI.value, ["B"], "les autres médecins restent")
   console.log("✅ U garde jeudi → Cs Tessée libérée")
 }
+
+// Solveur : B proposé en Garde Nuit seulement + Cs Tessée le même jour → le couplage
+// des gardes le met en Garde Matin/Midi, et ses Cs Tessée du jour sautent.
+{
+  const wk = "2027-W04"
+  for (const day of ["MARDI", "JEUDI"]) {
+    const s: any = applyStructuralConstraints(generateWeekSchedule(wk, []), wk, [])
+    s["Garde Nuit"][day] = { value: ["B"], type: "doctor", status: "pending" }
+    s["Matin - Cs Tessée"][day] = { value: ["B"], type: "doctor", status: "pending" }
+    s["Apm - Cs Tessée"][day] = { value: ["B"], type: "doctor", status: "pending" }
+    const o = applyStructuralConstraints(s, wk, [], { isFreshWeek: false })
+    assert.ok(o["Garde Matin"][day].value.includes("B"), "couplage garde")
+    assert.ok(!o["Matin - Cs Tessée"][day].value.includes("B"), `${day} : B retiré de la Cs Tessée matin`)
+    assert.ok(!o["Apm - Cs Tessée"][day].value.includes("B"), `${day} : B retiré de la Cs Tessée apm`)
+  }
+  console.log("✅ garde couplée → Cs Tessée libérée")
+}
+
+// Garde saisie à la main (B en Garde Nuit, Matin/Midi encore vides) : « Générer » ne doit pas
+// proposer B en Cs Tessée ce jour (la règle alimente aussi la matrice « forbidden » du solveur).
+{
+  const wk = "2027-W04" // mardi 26/01/2027
+  const s: any = generateWeekSchedule(wk, [])
+  s["Garde Nuit"].MARDI = { ...c(["B"]), manualAssignment: true }
+  for (const row of ["Matin - Cs Tessée", "Apm - Cs Tessée"]) {
+    const r = canAssignDoctorToSlot("B", "2027-01-26", row, "MARDI", s, [])
+    assert.equal(r.allowed, false, `${row} refusée pour B de garde`)
+  }
+  assert.equal(canAssignDoctorToSlot("G", "2027-01-26", "Matin - Cs Tessée", "MARDI", s, []).allowed, true)
+  // Garde Matin déjà tenue par un autre médecin : B (nuit) reste libre le matin
+  s["Garde Matin"].MARDI = c(["G"])
+  assert.equal(canAssignDoctorToSlot("B", "2027-01-26", "Matin - Cs Tessée", "MARDI", s, []).allowed, true)
+  console.log("✅ garde manuelle → Cs Tessée refusée à la génération")
+}

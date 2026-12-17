@@ -3,7 +3,7 @@ import { restoreForcedAssignments } from "@/lib/forced-assignments"
 import { applyWednesdayApmCoroRule } from "@/lib/coro-wednesday"
 import { TUESDAY_EE_DOCTOR, applyTuesdayEeVRule } from "@/lib/tuesday-ee-v"
 import { isDoctorUnavailable } from "@/lib/assignment-validation"
-import { applyGardeMatinInternAndCsPss, applySGardePriorityOverEttPed, applyUGardePriorityOverCsTessee } from "@/lib/garde-matin-rules"
+import { applyGardeMatinInternAndCsPss, applyGardePriorityOverClinics, applySGardePriorityOverEttPed, applyUGardePriorityOverCsTessee } from "@/lib/garde-matin-rules"
 import { applyHolidayClosedClear } from "@/lib/holiday-closed"
 import { INTERN_CODE } from "@/lib/slot-blocking"
 import { DAYS } from "@/lib/constants"
@@ -1010,6 +1010,10 @@ export function applyStructuralConstraints(
 
   // 11bis) Couplage gardes de semaine (Matin/Midi/Nuit = même médecin)
   next = applyWeekdayGardeCoupling(next, opts.previousSundayGuardDoctor)
+  // 11bis-0) Le couplage vient d'ajouter le médecin de garde sur Garde Matin / Midi
+  // (ex. solveur : B en Garde Nuit seulement) : ses Cs / ETT / EE / Stress / Rééducation
+  // du même créneau sautent aussi — le nettoyage du point 10 était passé avant.
+  next = applyGardePriorityOverClinics(next)
 
   // 11bis-c) Garde Matin lun-ven : I en doublon ; médecin de garde en Matin - Cs PSS (4) lun/mar/mer/ven (pas le jeudi)
   next = applyGardeMatinInternAndCsPss(next, weekKey, vacations)

@@ -567,6 +567,36 @@ function periodsConflict(target: DayPeriod, occupied: DayPeriod): boolean {
   return false
 }
 
+const WEEKDAY_NAMES = ["LUNDI", "MARDI", "MERCREDI", "JEUDI", "VENDREDI"]
+const PROJECTED_GARDE_CLINIC = /^(Matin|Apm) - (Cs Tessée|ETT|EE|Stress|RÉEDUCATION)/
+
+/**
+ * Garde (Matin / Midi) que le médecin tient — ou tiendra après le couplage des gardes
+ * de semaine — sur le créneau de `rowKey` (Cs Tessée, ETT, EE, Stress, Rééducation).
+ * Le couplage recopie le médecin de la première garde pourvue (Nuit, puis Midi, puis
+ * Matin) dans les gardes vides du jour : B seul en Garde Nuit tiendra donc aussi la
+ * Garde Matin et la Garde Midi. Une garde saisie à la main compte de la même façon.
+ * Renvoie la ligne de garde concernée, ou null.
+ */
+export function projectedWeekdayGardeForClinic(
+  schedule: ScheduleData,
+  day: string,
+  doctorId: string,
+  rowKey: string,
+): "Garde Matin" | "Garde Midi" | null {
+  if (!WEEKDAY_NAMES.includes(day)) return null
+  const m = PROJECTED_GARDE_CLINIC.exec(rowKey)
+  if (!m) return null
+  const gardeRow = m[1] === "Matin" ? "Garde Matin" : "Garde Midi"
+  const listed = (row: string) =>
+    (schedule[row]?.[day]?.value || []).filter((d) => d && isListedDoctor(d) && d !== INTERN_CODE)
+  const own = listed(gardeRow)
+  if (own.length) return own.includes(doctorId) ? gardeRow : null
+  const anchor = ["Garde Nuit", "Garde Midi", "Garde Matin"].map(listed).find((v) => v.length)
+  if (!anchor || anchor.every((d) => d === "FV")) return null
+  return anchor.includes(doctorId) ? gardeRow : null
+}
+
 /**
  * Vérifie toutes les règles bloquantes pour une assignation manuelle.
  */
@@ -1038,6 +1068,18 @@ export function canAssignDoctorToSlot(
       return {
         allowed: false,
         reason: `${doctorId} est déjà sur « ${otherRow} » — pas deux tâches sur le même créneau (sauf ATL+Coro, ETT/EE 1+2, ou Garde Matin+I).`,
+      }
+    }
+  }
+
+  // Médecin de garde ce jour (garde saisie ou recopiée par le couplage Nuit → Matin / Midi) :
+  // pas de Cs Tessée / ETT / EE / Stress / Rééducation sur le créneau de sa garde.
+  const projectedGarde = projectedWeekdayGardeForClinic(schedule, day, doctorId, rowKey)
+  if (projectedGarde && !doctorOnRow(schedule, projectedGarde, day, doctorId)) {
+    if (!areCompatibleSamePeriod(rowKey, projectedGarde, { ...compatCtx, targetRow: projectedGarde })) {
+      return {
+        allowed: false,
+        reason: `${doctorId} est de garde ce jour — il tiendra aussi la « ${projectedGarde} » : pas de « ${rowKey} » sur ce créneau.`,
       }
     }
   }
