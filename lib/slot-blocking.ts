@@ -1299,9 +1299,11 @@ export function applySlotBlockingStrips(schedule: ScheduleData): ScheduleData {
       const onDay = Object.keys(next).some(
         (row) => periodOfRow(row, day, next) === "day" && doctorOnRow(next, row, day, doctorId),
       )
+      // Vacations non bloquantes (Pré-op, Entrées PSS, Visite) : compatibles avec un hors site
+      // journée — jamais retirées pour ce motif (ex. G en LFB le jeudi et au Pré-op).
       const onMatinApm = Object.keys(next).some((row) => {
         const p = periodOfRow(row, day, next)
-        return (p === "matin" || p === "apm") && doctorOnRow(next, row, day, doctorId)
+        return (p === "matin" || p === "apm") && !isNonBlockingRow(row) && doctorOnRow(next, row, day, doctorId)
       })
       if (onDay && onMatinApm) {
         // S+I+IRM : ne pas stripper l’IRM (même si classé day sur un autre jour)
@@ -1326,7 +1328,7 @@ export function applySlotBlockingStrips(schedule: ScheduleData): ScheduleData {
         } else {
           for (const row of Object.keys(next)) {
             const p = periodOfRow(row, day, next)
-            if (p === "matin" || p === "apm") {
+            if ((p === "matin" || p === "apm") && !isNonBlockingRow(row)) {
               next = stripDoctorFromRow(next, row, day, doctorId)
             }
           }
