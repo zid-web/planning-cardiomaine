@@ -438,8 +438,12 @@ export function ScheduleApp({
 
   const currentWeekInfo = useMemo(() => getWeekNumber(currentDate), [currentDate])
   const weekKey = useMemo(() => formatWeekKey(currentDate), [currentDate])
-  const weekDates = useMemo(() => getWeekDates(currentDate), [currentDate])
-  const isoWeekStart = useMemo(() => getIsoWeekStartDate(currentDate), [currentDate])
+  // Recalculés seulement au changement de semaine (pas à chaque jour : balayage Aujourd'hui fluide,
+  // sans relancer la lecture réseau de la garde du dimanche précédent).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const weekDates = useMemo(() => getWeekDates(currentDate), [weekKey])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const isoWeekStart = useMemo(() => getIsoWeekStartDate(currentDate), [weekKey])
 
   // Alertes « Générer » : liées à la semaine affichée uniquement
   useEffect(() => {

@@ -81,21 +81,45 @@ export function TodayView({
   const visiblePeriods = PERIODS.filter((p) => p.key !== "jour" || myTasks.some((t) => periodOf(t.activity) === "jour"))
 
   // Balayage horizontal du doigt : gauche = jour suivant, droite = jour précédent.
-  // Un défilement vertical (lecture de la page) n'est jamais pris pour un balayage.
-  const touchStart = useRef<{ x: number; y: number } | null>(null)
+  // Le contenu suit le doigt immédiatement (style appliqué directement, sans re-rendu) ;
+  // un défilement vertical (lecture de la page) n'est jamais pris pour un balayage.
+  const touchStart = useRef<{ x: number; y: number; horizontal: boolean | null } | null>(null)
+  const slideRef = useRef<HTMLDivElement>(null)
+  const setSlide = (x: number, animate: boolean) => {
+    const el = slideRef.current
+    if (!el) return
+    el.style.transition = animate ? "transform 160ms ease-out, opacity 160ms ease-out" : "none"
+    el.style.transform = x ? `translate3d(${x}px,0,0)` : ""
+    el.style.opacity = x ? String(Math.max(0.4, 1 - Math.abs(x) / 400)) : ""
+  }
   const onTouchStart = (e: React.TouchEvent) => {
     if (!onShiftDay || e.touches.length !== 1) return
-    touchStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }
+    touchStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, horizontal: null }
+  }
+  const onTouchMove = (e: React.TouchEvent) => {
+    const start = touchStart.current
+    if (!start) return
+    const dx = e.touches[0].clientX - start.x
+    const dy = e.touches[0].clientY - start.y
+    if (start.horizontal === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
+      start.horizontal = Math.abs(dx) > Math.abs(dy)
+    }
+    if (start.horizontal) setSlide(dx, false)
   }
   const onTouchEnd = (e: React.TouchEvent) => {
     const start = touchStart.current
     touchStart.current = null
     if (!start || !onShiftDay) return
-    const t = e.changedTouches[0]
-    const dx = t.clientX - start.x
-    const dy = t.clientY - start.y
-    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return
-    onShiftDay(dx < 0 ? 1 : -1)
+    const dx = e.changedTouches[0].clientX - start.x
+    if (start.horizontal && Math.abs(dx) >= 50) {
+      const delta: -1 | 1 = dx < 0 ? 1 : -1
+      // Le nouveau jour entre du côté opposé, puis se recale
+      setSlide(dx < 0 ? 60 : -60, false)
+      onShiftDay(delta)
+      requestAnimationFrame(() => setSlide(0, true))
+    } else {
+      setSlide(0, true)
+    }
   }
 
   return (
@@ -103,8 +127,12 @@ export function TodayView({
       className="mx-auto w-full max-w-5xl px-2 pb-8 sm:px-4"
       style={{ touchAction: "pan-y" }}
       onTouchStart={onTouchStart}
+      onTouchMove={onTouchMove}
       onTouchEnd={onTouchEnd}
-      onTouchCancel={() => (touchStart.current = null)}
+      onTouchCancel={() => {
+        touchStart.current = null
+        setSlide(0, true)
+      }}
     >
       {/* Bande des jours */}
       <nav aria-label="Jours de la semaine" className="mb-5 grid grid-cols-7 gap-1 border-b border-slate-200">
@@ -135,6 +163,9 @@ export function TodayView({
           )
         })}
       </nav>
+
+      {/* Contenu du jour : suit le doigt pendant le balayage */}
+      <div ref={slideRef} style={{ willChange: "transform" }}>
 
       {/* En-tête du jour */}
       <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
@@ -300,6 +331,7 @@ export function TodayView({
             />
           )}
         </aside>
+      </div>
       </div>
     </div>
   )
