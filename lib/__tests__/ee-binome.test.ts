@@ -13,16 +13,18 @@ const wk = "2026-W44" // lundi 26/10/2026
 const cell = (value: string[], status: "validated" | "pending" = "validated") => ({ value, type: "doctor" as const, status })
 
 function main() {
-  assert.deepEqual([...EE_SOLO_DOCTORS].sort(), ["DAAS", "O", "R", "V"])
+  assert.deepEqual([...EE_SOLO_DOCTORS].sort(), ["B", "DAAS", "O", "R", "U", "V"])
 
-  // Seuls O, V, R, DAAS seuls en EE ; les autres médecins refusés sans infirmière
+  // Seuls O, V, R, DAAS, U, B seuls en EE (U et B : consigne 17/12/2026) ; les autres médecins refusés sans infirmière
   const s = generateWeekSchedule(wk, [])
-  for (const d of ["O", "V", "R", "DAAS"]) {
+  for (const d of ["O", "V", "R", "DAAS", "B"]) {
     assert.equal(canAssignDoctorToSlot(d, "2026-10-28", "Matin - EE2", "MERCREDI", s, []).allowed, true, `${d} peut être seul`)
   }
+  // U : mercredi matin pris par la Rythmo cette semaine-là — vérifié le jeudi
+  assert.equal(canAssignDoctorToSlot("U", "2026-10-29", "Matin - EE2", "JEUDI", s, []).allowed, true, "U peut être seul")
   const refused = canAssignDoctorToSlot("H", "2026-10-28", "Matin - EE2", "MERCREDI", s, [])
   assert.equal(refused.allowed, false)
-  assert.match(refused.reason || "", /seuls O, V, R et DAAS/)
+  assert.match(refused.reason || "", /seuls O, V, R, DAAS, U et B/)
 
   // Avec Val ou Véro : binôme autorisé
   s["Matin - EE2"].MERCREDI = cell(["Val"])
@@ -60,7 +62,7 @@ function main() {
       const hasNurse = v.some((d) => ["Val", "Véro", "Laura"].includes(d))
       for (const d of v) {
         if (["Val", "Véro", "Laura"].includes(d)) continue
-        assert.ok(hasNurse || ["O", "V", "DAAS", "T"].includes(d), `${row} ${day}: ${d} seul en EE`)
+        assert.ok(hasNurse || ["O", "V", "R", "DAAS", "U", "B", "T"].includes(d), `${row} ${day}: ${d} seul en EE`)
       }
     }
   }
