@@ -186,7 +186,10 @@ function main() {
   // Val peut être en binôme avec n'importe quel médecin ; les pools restent pour Véro/Laura
   assert.equal(isValidNursePartner("P", "Matin - Stress", "Val"), true)
   assert.equal(isValidNursePartner("A", "Matin - Stress", "Val"), true)
-  assert.equal(isValidNursePartner("P", "Matin - Stress", "Véro"), false)
+  // Véro et Laura : tous les médecins aussi (consigne 12/2026)
+  assert.equal(isValidNursePartner("P", "Matin - Stress", "Véro"), true)
+  assert.equal(isValidNursePartner("A", "Matin - EE1", "Laura"), true)
+  assert.equal(isValidNursePartner("Val", "Matin - EE1", "Véro"), false)
   assert.equal(isValidNursePartner("CH", "Matin - EE1", "Val"), false)
 
   // --- Val en ETT : toujours salle 2 ---
