@@ -29,6 +29,7 @@ import {
 } from "@/lib/special-activity-labels"
 import { closedSlotReason, isCellTemporarilyClosed, isSlotClosed, TEMPORARILY_CLOSED_REASON } from "@/lib/closed-slots"
 import { stressWednesdayApmRefusal } from "@/lib/stress-rules"
+import { isRythmoEtoHalfPair, rythmoEtoLabelSuffix } from "@/lib/rythmo-eto"
 import { hasNctNextDay, isNctClosedOnDate } from "@/lib/nct-calendar"
 import { holidayClosedReason, holidayNameForIsoDate, isHolidayClosedSlot } from "@/lib/holiday-closed"
 import type { DoctorVacation, ScheduleData } from "@/lib/types"
@@ -338,6 +339,9 @@ export function areCompatibleSamePeriod(
   if (isNonBlockingRow(rowA) || isNonBlockingRow(rowB)) return true
   if (isAtlCoroPair(rowA, rowB)) return true
   if (isRoomDoublonPair(rowA, rowB)) return true
+
+  // Mardi : ETO associé au Rythmo de P (H, Z, G, A) + ETT / Cs PSS de la même demi-journée (« /2 »)
+  if (ctx && isRythmoEtoHalfPair(ctx.schedule, ctx.day, ctx.doctorId, rowA, rowB)) return true
 
   // S mercredi : ETT pédiatrique + garde/astreinte Midi
   if (
@@ -1137,7 +1141,8 @@ export function formatDoctorWithDoublon(
   const base = isDoctorDoublonInCell(schedule, day, doctorId, rowKey)
     ? `${doctorId}²`
     : doctorId
-  const labelled = appendSpecialDoctorLabel(base, rowKey, day, doctorId)
+  const eto = rythmoEtoLabelSuffix(schedule, rowKey, day, doctorId)
+  const labelled = eto === "half" ? `${base}/2` : eto === "eto" ? `${base} (ETO)` : appendSpecialDoctorLabel(base, rowKey, day, doctorId)
   // Nombre de patients (ex. médecin de Garde Matin en Cs PSS : « B (4) »)
   const patients = schedule[rowKey]?.[day]?.patientCounts?.[doctorId]
   return patients ? `${labelled} (${patients})` : labelled
