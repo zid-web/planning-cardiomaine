@@ -20,6 +20,7 @@ import type { DoctorVacation, ScheduleData } from "@/lib/types"
 import { dateStrForWeekDay, isDoctorOnVacationForFixed } from "@/lib/fixed-assignments"
 import { preferredPartnerForNurseSlot } from "@/lib/vacation-preferences"
 import { NURSES } from "@/lib/constants"
+import { isListedDoctor } from "@/lib/doctor-code"
 
 export { NURSES } from "@/lib/constants"
 export type NurseId = (typeof NURSES)[number]
@@ -477,3 +478,57 @@ export function ensureNurseDoctorBinomeProposals(
   return next
 }
 
+
+/**
+ * Saisie manuelle sur EE1 / EE2 quand l'infirmière (Val, Véro, Laura) y a déjà un médecin :
+ * le nouveau médecin **remplace** l'ancien au lieu d'être refusé (consigne 17/12/2026 —
+ * « Val peut être en binôme avec n'importe quel médecin »). Toujours un seul médecin par
+ * infirmière : si elle tient aussi l'autre salle du créneau, le médecin y est remplacé aussi.
+ * Renvoie le planning ajusté (le médecin ajouté n'est posé que sur la salle sœur ; la case
+ * cible est complétée par l'appelant) et les médecins retirés.
+ */
+export function replaceNursePartnerOnEe(
+  schedule: ScheduleData,
+  rowKey: string,
+  day: string,
+  doctorId: string,
+): { schedule: ScheduleData; replaced: string[] } {
+  if (!/ - EE[12]$/.test(rowKey) || isNurse(doctorId)) return { schedule, replaced: [] }
+  const isPartner = (d: string) => Boolean(d) && !isNurse(d) && d !== doctorId && d !== "CH" && isListedDoctor(d)
+  const here = schedule[rowKey]?.[day]?.value || []
+  const nurses = here.filter((d) => isNurse(d))
+  if (!nurses.length) return { schedule, replaced: [] }
+  const replaced = here.filter(isPartner)
+  if (!replaced.length) return { schedule, replaced }
+
+  const strip = (s: ScheduleData, row: string, add: boolean): ScheduleData => {
+    const cell = s[row]?.[day]
+    if (!cell) return s
+    let value = (cell.value || []).filter((d) => !replaced.includes(d))
+    if (add && !value.includes(doctorId)) value = [...value, doctorId]
+    const counts = cell.patientCounts
+      ? Object.fromEntries(Object.entries(cell.patientCounts).filter(([d]) => !replaced.includes(d)))
+      : undefined
+    return {
+      ...s,
+      [row]: {
+        ...s[row],
+        [day]: {
+          ...cell,
+          value,
+          type: value.length ? "doctor" : "empty",
+          patientCounts: counts && Object.keys(counts).length ? counts : undefined,
+          forced: cell.forced?.filter((d) => !replaced.includes(d)),
+        },
+      },
+    }
+  }
+
+  let next = strip(schedule, rowKey, false)
+  const sibling = rowKey.endsWith("EE1") ? rowKey.replace(/EE1$/, "EE2") : rowKey.replace(/EE2$/, "EE1")
+  const sibValues = next[sibling]?.[day]?.value || []
+  if (nurses.some((n) => sibValues.includes(n))) {
+    next = strip(next, sibling, sibValues.some((d) => replaced.includes(d)))
+  }
+  return { schedule: next, replaced }
+}
