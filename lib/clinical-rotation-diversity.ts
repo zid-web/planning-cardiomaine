@@ -29,6 +29,7 @@ import type { PatternStats } from "@/lib/pattern-replay"
 import { dateStrForWeekDay } from "@/lib/fixed-assignments"
 import { canAssignDoctorToSlot, type AssignmentContext } from "@/lib/slot-blocking"
 import { DOC022_CLINICAL_ELIGIBILITY } from "@/lib/group-clinical-rules"
+import { assignRythmoEtoPartners } from "@/lib/rythmo-eto"
 import type { ScheduleData, DoctorVacation } from "@/lib/types"
 
 const WEEKDAYS = ["LUNDI", "MARDI", "MERCREDI", "JEUDI", "VENDREDI"] as const
@@ -188,6 +189,11 @@ export function applyClinicalRotationRules(
   next = diversifyStress(next, weekKey, vacations)
   next = diversifyReeduc(next, weekKey, vacations)
   next = fillCsPssFallback(next, weekKey, vacations)
+  // Rythmo de P le mardi : un médecin ETO (H, Z, G, A) associé (consigne 17/12/2026)
+  next = assignRythmoEtoPartners(next, weekKey, (s, doctor, row, day) => {
+    const dateStr = dateStrForWeekDay(weekKey, day)
+    return Boolean(dateStr) && canAssignDoctorToSlot(doctor, dateStr!, row, day, s, vacations, ctx).allowed
+  })
   // Chaque médecin présent : au moins une tâche par jour (consigne 17/12/2026)
   next = ensureDailyTaskForEachDoctor(next, weekKey, vacations, stats, ctx)
   return next
