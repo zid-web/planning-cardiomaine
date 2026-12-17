@@ -201,6 +201,7 @@ const HistoryImportDialog = lazy(() =>
 )
 import { createClient } from "@/lib/supabase/client"
 import { clearSolverProposals } from "@/lib/clear-solver-proposals"
+import { replaceNursePartnerOnEe } from "@/lib/nurse-rules"
 import { proposalsBlockingManualAdd, replaceProposedDoctorsInTarget, stripDoctorFromProposalCells } from "@/lib/manual-over-proposals"
 import type { PdfWeekExtraction } from "@/lib/history-import"
 import { loadFullScheduleFromDb } from "@/app/actions/schedule-actions"
@@ -2099,6 +2100,12 @@ export function ScheduleApp({
       const target = replaceProposedDoctorsInTarget(workSchedule, selectedCell.row, selectedCell.day, doctor)
       workSchedule = target.schedule
       for (const d of target.replaced) droppedProposals.push(`${d} (${selectedCell.row})`)
+      // EE avec infirmière : le médecin saisi remplace son binôme actuel (EE1 et EE2)
+      const ee = replaceNursePartnerOnEe(workSchedule, selectedCell.row, selectedCell.day, doctor)
+      if (ee.replaced.length) {
+        workSchedule = ee.schedule
+        toast.info(`Binôme EE : ${doctor} remplace ${ee.replaced.join(", ")}`)
+      }
     }
     if (dateStr) {
       const check = (s: ScheduleData) =>
