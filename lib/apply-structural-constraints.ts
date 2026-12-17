@@ -357,10 +357,11 @@ export function applyAtlCoronarographisteEligibility(schedule: ScheduleData): Sc
       }
     }
     // Cs PSS : U/B/S en sont exclus (demande utilisateur — exclusivement Cs
-    // Tessée pour eux). Même mécanique de nettoyage que Coro/ATL ci-dessus.
+    // Tessée pour eux). Même mécanique de nettoyage que Coro/ATL ci-dessus,
+    // mais une saisie de l'admin (case manuelle) est respectée (consigne 12/2026).
     for (const row of ["Matin - Cs PSS", "Apm - Cs PSS"] as const) {
       const cell = next[row]?.[day]
-      if (!cell) continue
+      if (!cell || cell.manualAssignment) continue
       const values = Array.isArray(cell.value) ? cell.value : []
       if (!values.length) continue
       const filtered = values.filter((d) => !isListedDoctor(d) || isCsPssEligibleDoctor(d))
