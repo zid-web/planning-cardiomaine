@@ -13,6 +13,7 @@
  */
 
 import { isListedDoctor } from "@/lib/doctor-code"
+import { areCompatibleSamePeriod, projectedWeekdayGardeForClinic } from "@/lib/slot-blocking"
 import { dateStrForWeekDay, isDoctorOnVacationForFixed } from "@/lib/fixed-assignments"
 import { holidayNameForWeekDay } from "@/lib/holiday-closed"
 import type { CellData, DoctorVacation, ScheduleData } from "@/lib/types"
@@ -143,4 +144,47 @@ export function applySGardePriorityOverEttPed(schedule: ScheduleData): ScheduleD
   if (!cell || !value.includes("S")) return schedule
   const kept = value.filter((d) => d !== "S")
   return { ...schedule, [row]: { ...schedule[row], [day]: { ...cell, value: kept, type: kept.length ? "doctor" : "empty" } } }
+}
+
+/**
+ * Un médecin de garde (Garde Matin / Midi, lun-ven) ne tient pas en même temps une
+ * Cs Tessée, une ETT, une EE, un Stress ou la Rééducation du même créneau
+ * (consigne 12/2026 : B proposé en Cs Tessée alors qu'il était de garde).
+ * Exceptions habituelles conservées (Garde Matin + I, S mercredi ETT ped…).
+ * Une case saisie à la main ou forcée par l'admin est respectée.
+ * À appliquer après le couplage des gardes de semaine.
+ */
+export function applyGardePriorityOverClinics(schedule: ScheduleData): ScheduleData {
+  let next = schedule
+  for (const day of ["LUNDI", "MARDI", "MERCREDI", "JEUDI", "VENDREDI"] as const) {
+    for (const row of Object.keys(next)) {
+      const cell = next[row]?.[day]
+      if (!cell || cell.manualAssignment) continue
+      const value = (cell.value ?? []) as string[]
+      const forced = new Set(cell.forced ?? [])
+      const kept = value.filter((d) => {
+        if (forced.has(d) || !isListedDoctor(d)) return true
+        const garde = projectedWeekdayGardeForClinic(next, day, d, row)
+        if (!garde) return true
+        return areCompatibleSamePeriod(row, garde, { schedule: next, day, doctorId: d, targetRow: row })
+      })
+      if (kept.length === value.length) continue
+      const counts = cell.patientCounts
+        ? Object.fromEntries(Object.entries(cell.patientCounts).filter(([d]) => kept.includes(d)))
+        : undefined
+      next = {
+        ...next,
+        [row]: {
+          ...next[row],
+          [day]: {
+            ...cell,
+            value: kept,
+            type: kept.length ? "doctor" : "empty",
+            patientCounts: counts && Object.keys(counts).length ? counts : undefined,
+          },
+        },
+      }
+    }
+  }
+  return next
 }
