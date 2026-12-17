@@ -79,6 +79,17 @@ export function isNonBlockingRow(rowKey: string): boolean {
   return NON_BLOCKING_ROWS.includes(rowKey)
 }
 
+const VISITE_ROW = "Matin - Visite"
+const CS_TESSEE_MATIN_ROW = "Matin - Cs Tessée"
+
+/** Visite du matin + Cs Tessée du matin : cumul interdit (consigne 17/12/2026). */
+export function isVisiteCsTesseePair(rowA: string, rowB: string): boolean {
+  return (
+    (rowA === VISITE_ROW && rowB === CS_TESSEE_MATIN_ROW) ||
+    (rowA === CS_TESSEE_MATIN_ROW && rowB === VISITE_ROW)
+  )
+}
+
 /** Seuls médecins pouvant occuper EE1 / EE2 sans Val ni Véro (consigne utilisateur). */
 export const EE_SOLO_DOCTORS: readonly string[] = ["O", "V", "R", "DAAS"] // R : consigne 23/11/2026
 
@@ -320,6 +331,9 @@ export function areCompatibleSamePeriod(
   ctx?: CompatibilityContext,
 ): boolean {
   if (rowA === rowB) return true
+  // Visite du matin : ne se cumule pas avec la Cs Tessée (consigne 17/12/2026 — B proposée
+  // en Cs Tessée le matin de sa visite). Les autres tâches du matin restent possibles.
+  if (isVisiteCsTesseePair(rowA, rowB)) return false
   // Vacation non bloquante d'un côté : jamais de conflit de créneau.
   if (isNonBlockingRow(rowA) || isNonBlockingRow(rowB)) return true
   if (isAtlCoroPair(rowA, rowB)) return true
@@ -1267,6 +1281,14 @@ export function applySlotBlockingStrips(schedule: ScheduleData): ScheduleData {
         }
       }
 
+      // Visite du matin : la Cs Tessée du matin saute (sauf saisie manuelle / forcée).
+      if (doctorOnRow(next, VISITE_ROW, day, doctorId) && doctorOnRow(next, CS_TESSEE_MATIN_ROW, day, doctorId)) {
+        const cs = next[CS_TESSEE_MATIN_ROW]?.[day]
+        if (!cs?.manualAssignment && !(cs?.forced ?? []).includes(doctorId)) {
+          next = stripDoctorFromRow(next, CS_TESSEE_MATIN_ROW, day, doctorId)
+        }
+      }
+
       next = resolvePeriodConflicts(next, day, doctorId, "matin")
       next = resolvePeriodConflicts(next, day, doctorId, "apm")
       next = resolvePeriodConflicts(next, day, doctorId, "nuit")
@@ -1352,7 +1374,8 @@ function resolvePeriodConflicts(
   const keep = new Set<string>()
   keep.add(sorted[0])
   for (const row of sorted.slice(1)) {
-    const ok = [...keep].every((k) => areCompatibleSamePeriod(k, row, ctx))
+    // Visite + Cs Tessée : traité à part (la Cs Tessée saute, jamais la Visite).
+    const ok = [...keep].every((k) => isVisiteCsTesseePair(k, row) || areCompatibleSamePeriod(k, row, ctx))
     if (ok) keep.add(row)
   }
 
