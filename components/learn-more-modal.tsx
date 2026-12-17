@@ -1,8 +1,14 @@
 "use client"
 
-import { ArrowRight, Download, Info, X } from "lucide-react"
+import { ArrowRight, Info, Phone, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+
+const CONTACTS = [
+  { label: "Secrétariat Cardiologie", tel: "02 43 78 45 90" },
+  { label: "Astreinte - Garde", tel: "06 79 92 44 58" },
+  { label: "USIC", tel: "02 43 78 39 05" },
+] as const
 
 export function LearnMoreModal({ onClose }: { onClose: () => void }) {
   return (
@@ -14,61 +20,27 @@ export function LearnMoreModal({ onClose }: { onClose: () => void }) {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-2xl text-blue-700">
             <Info className="h-6 w-6" />
-            Informations & Protocoles
+            Informations
           </CardTitle>
           <CardDescription className="text-slate-500">Ressources utiles pour l'équipe Cardiomaine</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
           <div className="space-y-4">
             <h3 className="text-lg font-semibold border-b pb-2 text-slate-800">📞 Contacts Utiles</h3>
-            <div className="grid md:grid-cols-2 gap-4 text-sm">
-              <div className="bg-blue-50 p-3 rounded-lg border border-blue-100">
-                <p className="font-bold text-blue-900">Secrétariat Cardiologie</p>
-                <p className="text-slate-700">02 43 00 00 00</p>
-                <p className="text-slate-500">Lundi - Vendredi : 8h - 19h</p>
-              </div>
-              <div className="bg-blue-50 p-3 rounded-lg border border-blue-100">
-                <p className="font-bold text-blue-900">Urgences Clinique</p>
-                <p className="text-slate-700">02 43 00 00 01</p>
-                <p className="text-slate-500">24h/24 - 7j/7</p>
-              </div>
-              <div className="bg-slate-50 p-3 rounded-lg border border-slate-100">
-                <p className="font-bold text-slate-700">Astreinte Technique</p>
-                <p className="text-slate-600">06 00 00 00 00</p>
-              </div>
-              <div className="bg-slate-50 p-3 rounded-lg border border-slate-100">
-                <p className="font-bold text-slate-700">Support Informatique</p>
-                <p className="text-slate-600">support@cardiomaine.fr</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            <h3 className="text-lg font-semibold border-b pb-2 text-slate-800">📋 Protocoles Cliniques</h3>
-            <div className="space-y-2">
-              <a
-                href="#"
-                className="flex items-center justify-between p-3 rounded-lg border border-slate-200 hover:bg-blue-50 hover:border-blue-200 transition-all group bg-white"
-              >
-                <span className="font-medium text-slate-700 group-hover:text-blue-700">
-                  Protocole Douleur Thoracique
-                </span>
-                <Download className="h-4 w-4 text-slate-400 group-hover:text-blue-600" />
-              </a>
-              <a
-                href="#"
-                className="flex items-center justify-between p-3 rounded-lg border border-slate-200 hover:bg-blue-50 hover:border-blue-200 transition-all group bg-white"
-              >
-                <span className="font-medium text-slate-700 group-hover:text-blue-700">Prise en charge SCA</span>
-                <Download className="h-4 w-4 text-slate-400 group-hover:text-blue-600" />
-              </a>
-              <a
-                href="#"
-                className="flex items-center justify-between p-3 rounded-lg border border-slate-200 hover:bg-blue-50 hover:border-blue-200 transition-all group bg-white"
-              >
-                <span className="font-medium text-slate-700 group-hover:text-blue-700">Gestion des Anticoagulants</span>
-                <Download className="h-4 w-4 text-slate-400 group-hover:text-blue-600" />
-              </a>
+            <div className="grid md:grid-cols-3 gap-4 text-sm">
+              {CONTACTS.map((c) => (
+                <a
+                  key={c.label}
+                  href={`tel:${c.tel.replace(/\s/g, "")}`}
+                  className="flex items-start gap-3 bg-blue-50 p-3 rounded-lg border border-blue-100 hover:bg-blue-100 transition-colors"
+                >
+                  <Phone className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" />
+                  <span>
+                    <span className="block font-bold text-blue-900">{c.label}</span>
+                    <span className="block text-slate-700 tabular-nums">{c.tel}</span>
+                  </span>
+                </a>
+              ))}
             </div>
           </div>
 
