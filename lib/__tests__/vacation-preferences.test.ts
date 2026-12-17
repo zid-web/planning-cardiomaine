@@ -808,8 +808,10 @@ function main() {
   const eeWeek = "2026-W36"
   const eeBuilt = applyStructuralConstraints(generateWeekSchedule(eeWeek, []), eeWeek, [])
   for (const day of ["MARDI", "JEUDI"]) {
-    const ee1 = eeBuilt["Apm - EE1"][day].value
-    const ee2 = eeBuilt["Apm - EE2"][day].value
+    // Jeudi des semaines paires : Val sur EE le matin (consigne 17/12/2026)
+    const half = day === "JEUDI" ? "Matin" : "Apm"
+    const ee1 = eeBuilt[`${half} - EE1`][day].value
+    const ee2 = eeBuilt[`${half} - EE2`][day].value
     assert.ok(ee1.includes("Val"), `Val sur EE1 ${day}`)
     assert.ok(ee2.includes("Val"), `Val aussi sur EE2 ${day}`)
     const doc1 = ee1.find((d) => d !== "Val")

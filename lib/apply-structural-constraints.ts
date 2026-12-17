@@ -18,6 +18,7 @@ import {
   applyFixedClinicalAssignments,
   applyNurseFixedAssignments,
   restoreValFixedAssignments,
+  restoreNurseFixedAssignments,
   clearFixedAssigneesOnVacation,
   dateStrForWeekDay,
   isDoctorOnVacationForFixed,
@@ -925,6 +926,10 @@ export function applyStructuralConstraints(
   // principe qu'en 1.
   if (isFreshWeek) {
     next = applyNurseFixedAssignments(next, weekKey, vacations)
+  } else if (opts.restoreValFixed !== false && isCurrentOrFutureWeek(weekKey)) {
+    // Semaine déjà enregistrée : Val et Véro reposées à côté du médecin de leurs tâches fixes
+    // (consigne 17/12/2026 — ex. D seul le jeudi après-midi, sans Véro).
+    next = restoreNurseFixedAssignments(next, weekKey, vacations)
   }
 
   // 2) CH astreintes (nuit semaine + ATL weekend selon roulement)
