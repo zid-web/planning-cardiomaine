@@ -2800,6 +2800,13 @@ export function ScheduleApp({
     setCurrentDate(newDate)
   }
 
+  /** Jour précédent / suivant (balayage sur la vue Aujourd'hui) — passe d'une semaine à l'autre. */
+  const shiftDay = (delta: -1 | 1) => {
+    const next = new Date(currentDate)
+    next.setDate(next.getDate() + delta)
+    setCurrentDate(next)
+  }
+
   // Ordre des lignes de la grille globale (CDL retirée : seules les lignes du gabarit)
   const globalRowKeys = Object.keys(generateWeekSchedule(weekKey))
 
@@ -3442,6 +3449,7 @@ export function ScheduleApp({
                 dayNote={schedule["Notes du jour"]?.[DAYS[currentDayIndex]]?.value?.[0] || ""}
                 tasks={getAllTasksForDay(DAYS[currentDayIndex])}
                 onSelectDay={goToDay}
+                onShiftDay={shiftDay}
                 onEditNote={() => handleNoteClick(DAYS[currentDayIndex])}
                 myPrivateNote={myPrivateNote}
                 isAdmin={isAdmin}
