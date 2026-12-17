@@ -1,5 +1,6 @@
 "use client"
 
+import { useRef } from "react"
 import { Edit3, MessageSquare, Plus, UserCircle, Lock } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { ACTIVITY_ICONS, DAYS, DOCTOR_COLORS } from "@/lib/constants"
@@ -27,6 +28,8 @@ type TodayViewProps = {
   dayNote: string
   tasks: DayTask[]
   onSelectDay: (dayIndex: number) => void
+  /** Jour précédent / suivant (balayage du doigt sur smartphone ; change de semaine si besoin). */
+  onShiftDay?: (delta: -1 | 1) => void
   onEditNote: () => void
   /** Note privée admin -> médecin, visible uniquement du destinataire (confirmé 01/08/2026). */
   myPrivateNote?: string
@@ -59,6 +62,7 @@ export function TodayView({
   dayNote,
   tasks,
   onSelectDay,
+  onShiftDay,
   onEditNote,
   myPrivateNote,
   isAdmin,
@@ -76,8 +80,32 @@ export function TodayView({
   const onCallCount = myTasks.filter((t) => ["garde", "astreinte"].includes(kindOf(t.activity))).length
   const visiblePeriods = PERIODS.filter((p) => p.key !== "jour" || myTasks.some((t) => periodOf(t.activity) === "jour"))
 
+  // Balayage horizontal du doigt : gauche = jour suivant, droite = jour précédent.
+  // Un défilement vertical (lecture de la page) n'est jamais pris pour un balayage.
+  const touchStart = useRef<{ x: number; y: number } | null>(null)
+  const onTouchStart = (e: React.TouchEvent) => {
+    if (!onShiftDay || e.touches.length !== 1) return
+    touchStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }
+  }
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const start = touchStart.current
+    touchStart.current = null
+    if (!start || !onShiftDay) return
+    const t = e.changedTouches[0]
+    const dx = t.clientX - start.x
+    const dy = t.clientY - start.y
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return
+    onShiftDay(dx < 0 ? 1 : -1)
+  }
+
   return (
-    <div className="mx-auto w-full max-w-5xl px-2 pb-8 sm:px-4">
+    <div
+      className="mx-auto w-full max-w-5xl px-2 pb-8 sm:px-4"
+      style={{ touchAction: "pan-y" }}
+      onTouchStart={onTouchStart}
+      onTouchEnd={onTouchEnd}
+      onTouchCancel={() => (touchStart.current = null)}
+    >
       {/* Bande des jours */}
       <nav aria-label="Jours de la semaine" className="mb-5 grid grid-cols-7 gap-1 border-b border-slate-200">
         {days.map((day, idx) => {
