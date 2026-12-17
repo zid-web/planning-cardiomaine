@@ -30,6 +30,7 @@ import {
 import { closedSlotReason, isCellTemporarilyClosed, isSlotClosed, TEMPORARILY_CLOSED_REASON } from "@/lib/closed-slots"
 import { stressWednesdayApmRefusal } from "@/lib/stress-rules"
 import { isRythmoEtoHalfPair, rythmoEtoLabelSuffix } from "@/lib/rythmo-eto"
+import { isReeducComptaCell, REEDUC_COMPTA_DOCTOR, REEDUC_COMPTA_REASON } from "@/lib/reeduc-compta"
 import { isInPreOpEntreesPool, isPreOpOrEntreesRow, PRE_OP_ENTREES_POOL } from "@/lib/entrees-pss"
 import { hasNctNextDay, isNctClosedOnDate } from "@/lib/nct-calendar"
 import { holidayClosedReason, holidayNameForIsoDate, isHolidayClosedSlot } from "@/lib/holiday-closed"
@@ -656,6 +657,11 @@ export function canAssignDoctorToSlot(
   // O ne fait jamais d'ETT (consigne utilisateur).
   if (doctorId === "O" && rowKey.includes("ETT")) {
     return { allowed: false, reason: "O ne fait jamais d'ETT." }
+  }
+
+  // Rééducation du mardi après-midi : uniquement « Z compta » (remplaçant compris)
+  if (isReeducComptaCell(rowKey, day) && doctorId !== REEDUC_COMPTA_DOCTOR) {
+    return { allowed: false, reason: REEDUC_COMPTA_REASON }
   }
 
   // Remplaçant texte libre : pas de règles listées

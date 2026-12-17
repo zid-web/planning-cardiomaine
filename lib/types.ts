@@ -21,6 +21,8 @@ export type CellData = {
    * solveur, jusqu'à sa réouverture.
    */
   closed?: boolean
+  /** Fermeture automatique (ex. Rééducation mardi apm quand Z est absente / prise ailleurs). */
+  autoClosed?: boolean
   /**
    * Infirmière(s) (Val, Véro) retirée(s) à la main de cette case : son planning fixe ne la
    * remet plus à côté du médecin (voir `restoreNurseFixedAssignments`).
