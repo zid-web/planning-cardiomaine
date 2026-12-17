@@ -201,6 +201,7 @@ const HistoryImportDialog = lazy(() =>
 )
 import { createClient } from "@/lib/supabase/client"
 import { clearSolverProposals } from "@/lib/clear-solver-proposals"
+import { proposalsBlockingManualAdd, replaceProposedDoctorsInTarget, stripDoctorFromProposalCells } from "@/lib/manual-over-proposals"
 import type { PdfWeekExtraction } from "@/lib/history-import"
 import { loadFullScheduleFromDb } from "@/app/actions/schedule-actions"
 import {
@@ -1849,11 +1850,14 @@ export function ScheduleApp({
 
   const patchSelectedCell = (
     patch: (cell: CellData) => CellData,
-    opts?: { closeModal?: boolean },
+    opts?: { closeModal?: boolean; baseSchedule?: ScheduleData },
   ) => {
     if (!isAdmin || !selectedCell || !schedule) return
+    // Planning de départ : celui affiché, ou une version déjà ajustée par l'appelant
+    // (ex. propositions « Générer » retirées au profit d'une saisie manuelle).
+    const baseSched: ScheduleData = opts?.baseSchedule ?? schedule
     const { row, day } = selectedCell
-    const prevCell: CellData = schedule[row]?.[day] || {
+    const prevCell: CellData = baseSched[row]?.[day] || {
       value: [],
       type: "empty",
       status: "validated",
@@ -1875,20 +1879,20 @@ export function ScheduleApp({
       nextCell = { ...nextCell, manualAssignment: false }
     }
     let newSchedule: ScheduleData = {
-      ...schedule,
+      ...baseSched,
       [row]: {
-        ...(schedule[row] || {}),
+        ...(baseSched[row] || {}),
         [day]: nextCell,
       },
     }
 
     // Coro ≡ ATL Matin/Midi (Lun–Ven) : même médecin sur les deux lignes
     const twin = twinCoroAtlRow(row, day)
-    if (twin && (schedule[twin]?.[day] || newSchedule[twin])) {
+    if (twin && (baseSched[twin]?.[day] || newSchedule[twin])) {
       newSchedule = {
         ...newSchedule,
         [twin]: {
-          ...(newSchedule[twin] || schedule[twin] || {}),
+          ...(newSchedule[twin] || baseSched[twin] || {}),
           [day]: { ...nextCell },
         },
       }
@@ -2086,9 +2090,32 @@ export function ScheduleApp({
       DAYS.includes(selectedCell.day as (typeof DAYS)[number]) && isListedDoctor(doctor)
         ? dateStrForWeekDay(weekKey, selectedCell.day)
         : null
+    // Saisie manuelle prioritaire sur les propositions « Générer » : une proposition qui la
+    // contredit saute (case cible de garde proposée remplacée, propositions du médecin en
+    // conflit retirées) au lieu de refuser ou de forcer la saisie.
+    let workSchedule: ScheduleData = schedule
+    const droppedProposals: string[] = []
+    if (isListedDoctor(doctor)) {
+      const target = replaceProposedDoctorsInTarget(workSchedule, selectedCell.row, selectedCell.day, doctor)
+      workSchedule = target.schedule
+      for (const d of target.replaced) droppedProposals.push(`${d} (${selectedCell.row})`)
+    }
+    if (dateStr) {
+      const check = (s: ScheduleData) =>
+        canAssignDoctor(doctor, dateStr, selectedCell.row, vacations, {
+          schedule: s,
+          day: selectedCell.day,
+          previousSundayGuardDoctor,
+        }).allowed
+      const blocking = proposalsBlockingManualAdd(workSchedule, doctor, selectedCell.row, selectedCell.day, check)
+      if (blocking && blocking.length) {
+        workSchedule = stripDoctorFromProposalCells(workSchedule, doctor, blocking)
+        for (const b of blocking) droppedProposals.push(`${doctor} (${b.row}${b.day !== selectedCell.day ? `, ${b.day.toLowerCase()}` : ""})`)
+      }
+    }
     if (dateStr) {
       const validation = canAssignDoctor(doctor, dateStr, selectedCell.row, vacations, {
-        schedule,
+        schedule: workSchedule,
         day: selectedCell.day,
         previousSundayGuardDoctor,
       })
@@ -2135,7 +2162,10 @@ export function ScheduleApp({
               }
             : undefined,
       }
-    })
+    }, { baseSchedule: workSchedule })
+    if (droppedProposals.length) {
+      toast.info(`Saisie prioritaire — proposition retirée : ${droppedProposals.join(", ")}`)
+    }
   }
 
   const addRemplacantToCell = () => {
