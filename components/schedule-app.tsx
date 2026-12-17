@@ -2204,7 +2204,13 @@ export function ScheduleApp({
    */
   const toggleSelectedCellClosed = () => {
     if (!isAdmin || !selectedCell || !schedule) return
-    const wasClosed = Boolean(schedule[selectedCell.row]?.[selectedCell.day]?.closed)
+    const current = schedule[selectedCell.row]?.[selectedCell.day]
+    const wasClosed = Boolean(current?.closed)
+    // Fermeture temporaire réservée aux cases vides : une case remplie n'est jamais fermée.
+    if (!wasClosed && (current?.value?.length ?? 0) > 0) {
+      toast.error("Case remplie : retirez d'abord les médecins avant de la fermer temporairement")
+      return
+    }
     patchSelectedCell(
       (cell) => ({
         ...cell,
@@ -4158,16 +4164,23 @@ export function ScheduleApp({
                     </Button>
                   </div>
                 </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="mb-4 w-full border-stone-300 bg-stone-100 text-stone-700 hover:bg-stone-200"
-                  onClick={toggleSelectedCellClosed}
-                  title="La case est vidée et affichée « Fermée » jusqu’à sa réouverture"
-                >
-                  <Lock className="mr-2 size-4" />
-                  Fermer temporairement la case
-                </Button>
+                {(schedule?.[selectedCell.row]?.[selectedCell.day]?.value?.length ?? 0) > 0 ? (
+                  <p className="mb-4 rounded-md border border-stone-200 bg-stone-50 px-3 py-2 text-center text-xs text-stone-500">
+                    <Lock className="mr-1 inline size-3" />
+                    Fermeture temporaire possible uniquement sur une case vide.
+                  </p>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="mb-4 w-full border-stone-300 bg-stone-100 text-stone-700 hover:bg-stone-200"
+                    onClick={toggleSelectedCellClosed}
+                    title="La case est affichée « Fermée » jusqu’à sa réouverture"
+                  >
+                    <Lock className="mr-2 size-4" />
+                    Fermer temporairement la case
+                  </Button>
+                )}
               </>
             ) : (
               <div className="mb-4 text-center text-sm text-slate-500 py-2">
