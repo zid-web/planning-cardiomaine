@@ -32,6 +32,8 @@ function internAway(schedule: ScheduleData, weekKey: string, day: string, vacati
   return Boolean(date && isDoctorOnVacationForFixed(INTERN, date, vacations))
 }
 
+const VISITE_ROW = "Matin - Visite"
+
 export function applyGardeMatinInternAndCsPss(
   schedule: ScheduleData,
   weekKey: string,
@@ -77,7 +79,12 @@ export function applyGardeMatinInternAndCsPss(
     }
     // Jour férié ou jeudi : pas de Cs PSS (4) — celle posée par la règle est retirée
     const holiday = holidayNameForWeekDay(weekKey, day)
-    const ruleOff = Boolean(holiday) || !GARDE_CS_PSS_DAYS.includes(day)
+    // Médecin de Visite cette semaine (U, B ou A) : la Visite prime, pas de Cs PSS (4)
+    // pendant sa garde (consigne 17/12/2026).
+    const onVisiteThisWeek = Boolean(garde) && WEEKDAYS.some((d) =>
+      ((next[VISITE_ROW]?.[d]?.value ?? []) as string[]).includes(garde as string),
+    )
+    const ruleOff = Boolean(holiday) || !GARDE_CS_PSS_DAYS.includes(day) || onVisiteThisWeek
     if (ruleOff && garde && counts[garde]) {
       const i = value.indexOf(garde)
       if (i >= 0) value.splice(i, 1)
