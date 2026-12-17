@@ -128,7 +128,7 @@ export type ValFixedSlot = { row: string; day: string; slot: "matin" | "am" }
  *
  * Semaine paire : Lun absence fixe ; Mar ETT Tessé matin + EE1 et EE2 am
  * avec le Dr V (consigne 12/2026, voir lib/tuesday-ee-v.ts) ;
- * Mer ETT Tessé matin + ETT2 am ; Jeu Stress matin + EE am ;
+ * Mer ETT Tessé matin + ETT2 am ; Jeu EE1 + EE2 matin + Stress am (consigne 17/12/2026) ;
  * Ven ETT2 matin, absence fixe am.
  * Val est à l'ETT Tessé les mardis et mercredis matin dans les deux parités
  * (consigne 26/08/2026).
@@ -154,8 +154,9 @@ export function valFixedSlotsForWeek(weekKey: string, isFirstThursday: boolean):
       { row: "Apm - EE2", day: "MARDI", slot: "am" },
       { row: "Matin - ETT Tessé", day: "MERCREDI", slot: "matin" },
       { row: "Apm - ETT salle 2", day: "MERCREDI", slot: "am" },
-      { row: "Matin - Stress", day: "JEUDI", slot: "matin" },
-      { row: "Apm - EE1", day: "JEUDI", slot: "am" },
+      // Jeudi (consigne 17/12/2026) : EE1 + EE2 le matin (D et Véro au Stress), Stress l'après-midi
+      { row: "Matin - EE1", day: "JEUDI", slot: "matin" },
+      { row: "Apm - Stress", day: "JEUDI", slot: "am" },
       { row: "Matin - ETT salle 2", day: "VENDREDI", slot: "matin" },
       // Vendredi am : absence fixe - rien à ajouter.
     ]
@@ -209,7 +210,7 @@ export function lauraFixedSlotsForWeek(_weekKey: string): ValFixedSlot[] {
  * (Val absente) ; semaine **impaire** = Véro absente (Val présente).
  *
  * Semaine paire : Lun Stress matin+am ; Mar Stress matin (Val à ETT Tessé) ;
- * Mer Stress matin ; Jeu miroir D (Stress matin + D) ; Ven EE am (le Stress
+ * Mer Stress matin ; Jeu Stress matin + D, EE1 + EE2 l'après-midi (Val au Stress) ; Ven EE am (le Stress
  * du vendredi matin revient à Laura, consigne 12/2026).
  *
  * Semaine impaire : Lun absence fixe ; Mar Stress matin ; Mer Stress matin ;
@@ -221,7 +222,9 @@ export function veroFixedSlotsForWeek(weekKey: string, isFirstThursday: boolean)
   const thursdaySlots: ValFixedSlot[] = [
     { row: "Matin - Stress", day: "JEUDI", slot: "matin" },
   ]
-  if (isFirstThursday) {
+  // Semaine paire : Val tient le Stress du jeudi après-midi (consigne 17/12/2026) —
+  // Véro est donc sur EE1 + EE2 l'après-midi, y compris le 1er jeudi du mois.
+  if (isFirstThursday && odd) {
     thursdaySlots.push({ row: "Apm - Stress", day: "JEUDI", slot: "am" })
   } else {
     thursdaySlots.push({ row: "Apm - EE1", day: "JEUDI", slot: "am" })

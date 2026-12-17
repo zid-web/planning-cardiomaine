@@ -2167,6 +2167,10 @@ export function ScheduleApp({
         type: base.length > 0 ? "doctor" : "empty",
         status: newStatus,
         ...(forcedDoc ? { forced: [...new Set([...(cell.forced ?? []), doctor])] } : {}),
+        // Infirmière remise à la main : son planning fixe la reprend en compte
+        nurseRemoved: cell.nurseRemoved?.filter((n) => n !== doctor).length
+          ? cell.nurseRemoved.filter((n) => n !== doctor)
+          : undefined,
         remplacant: cell.remplacant,
         request:
           newStatus === "pending"
@@ -3895,6 +3899,10 @@ export function ScheduleApp({
                                 : {}),
                               // retiré par l'admin : n'est plus une affectation forcée
                               forced: c.forced?.filter((d) => d !== doc).length ? c.forced.filter((d) => d !== doc) : undefined,
+                              // Val / Véro retirée à la main : son planning fixe ne la remet plus ici
+                              ...(doc === "Val" || doc === "Véro"
+                                ? { nurseRemoved: [...new Set([...(c.nurseRemoved ?? []), doc])] }
+                                : {}),
                               remplacant:
                                 c.remplacant && doc === c.remplacant ? undefined : c.remplacant,
                               type:

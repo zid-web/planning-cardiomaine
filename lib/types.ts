@@ -22,6 +22,11 @@ export type CellData = {
    */
   closed?: boolean
   /**
+   * Infirmière(s) (Val, Véro) retirée(s) à la main de cette case : son planning fixe ne la
+   * remet plus à côté du médecin (voir `restoreNurseFixedAssignments`).
+   */
+  nurseRemoved?: string[]
+  /**
    * True si le contenu de la case a été posé par un admin (modale
    * d'affectation). Les remplissages structurels « souples » (ex. roulement
    * CH / W-O-M des astreintes ATL) ne réécrivent jamais une telle case :

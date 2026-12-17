@@ -1,5 +1,5 @@
 import { parseISO, isAfter, isBefore } from "date-fns"
-import { DAYS } from "@/lib/constants"
+import { DAYS, NURSES } from "@/lib/constants"
 import { DOC022_FIXED_CLINICAL_SLOTS } from "@/lib/group-clinical-rules"
 import {
   valFixedSlotsForWeek,
@@ -234,6 +234,73 @@ export function restoreValFixedAssignments(
     if (!schedule[slot.row]) continue
     if (slot.day === "JEUDI" && !dAvailableThursday) continue
     appendFixedOccupant(schedule, slot.row, slot.day, "Val", weekKey, vacations, ["D"])
+  }
+  return schedule
+}
+
+const NURSE_ALONE_ROWS = new Set(["Matin - ETT Tessé", "Apm - ETT Tessé", "Matin - ETT salle 2", "Apm - ETT salle 2"])
+const EE_SISTER: Record<string, string> = {
+  "Matin - EE1": "Matin - EE2", "Matin - EE2": "Matin - EE1",
+  "Apm - EE1": "Apm - EE2", "Apm - EE2": "Apm - EE1",
+}
+
+/**
+ * Pose une infirmière de son planning fixe sur une semaine déjà enregistrée, **à côté du
+ * médecin** qui tient la même tâche (consigne 17/12/2026 : Val et Véro visibles dans les cases
+ * de leurs tâches). Jamais : si elle est absente, si la case a été vidée ou fermée à la main,
+ * si l'admin l'en a retirée (`nurseRemoved`), si une autre infirmière y est déjà, ni si elle
+ * tient déjà une autre tâche sur la même demi-journée. ETT salle 2 / ETT Tessé : elle y est
+ * seule, donc uniquement si la case est vide.
+ */
+function appendNurseNextToDoctor(
+  schedule: ScheduleData,
+  rowKey: string,
+  day: string,
+  nurse: string,
+  weekKey: string,
+  vacations: DoctorVacation[],
+): void {
+  const dateStr = dateStrForWeekDay(weekKey, day)
+  const cell = schedule[rowKey]?.[day]
+  if (!dateStr || !cell || cell.manuallyCleared || cell.closed) return
+  if ((cell.nurseRemoved ?? []).includes(nurse)) return
+  if (isDoctorAbsentForFixed(schedule, nurse, day, dateStr, vacations)) return
+  const current = cell.value || []
+  if (current.includes(nurse)) return
+  if (current.some((v) => (NURSES as readonly string[]).includes(v))) return
+  if (NURSE_ALONE_ROWS.has(rowKey) && current.length > 0) return
+  const prefix = rowKey.startsWith("Apm") ? "Apm - " : "Matin - "
+  const busyElsewhere = Object.keys(schedule).some(
+    (r) => r !== rowKey && r !== EE_SISTER[rowKey] && r.startsWith(prefix) && (schedule[r]?.[day]?.value || []).includes(nurse),
+  )
+  if (busyElsewhere) return
+  setDoctors(schedule, rowKey, day, [...current, nurse])
+}
+
+/**
+ * Semaine déjà enregistrée (en cours ou à venir) : Val et Véro retrouvent leur planning fixe,
+ * à côté du médecin de la case (voir `appendNurseNextToDoctor`). Après les règles de D.
+ */
+export function restoreNurseFixedAssignments(
+  schedule: ScheduleData,
+  weekKey: string,
+  vacations: DoctorVacation[] = [],
+): ScheduleData {
+  const jeudiDateStr = dateStrForWeekDay(weekKey, "JEUDI")
+  const firstThursday = jeudiDateStr ? isFirstThursdayOfMonth(jeudiDateStr) : false
+  const dAvailableThursday = jeudiDateStr
+    ? !isDoctorAbsentForFixed(schedule, "D", "JEUDI", jeudiDateStr, vacations)
+    : true
+  const plan: Array<[string, ReturnType<typeof valFixedSlotsForWeek>]> = [
+    ["Véro", veroFixedSlotsForWeek(weekKey, firstThursday)],
+    ["Val", valFixedSlotsForWeek(weekKey, firstThursday)],
+  ]
+  for (const [nurse, slots] of plan) {
+    for (const slot of slots) {
+      if (!schedule[slot.row]) continue
+      if (slot.day === "JEUDI" && !dAvailableThursday) continue
+      appendNurseNextToDoctor(schedule, slot.row, slot.day, nurse, weekKey, vacations)
+    }
   }
   return schedule
 }
