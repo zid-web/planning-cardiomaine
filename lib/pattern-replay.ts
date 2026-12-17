@@ -33,8 +33,13 @@ export type PatternStats = {
   slots: Map<string, Map<string, number>>
   /** `${row}||${day}||${infirmière}` → médecin partenaire → poids. */
   pairs: Map<string, Map<string, number>>
+  /** `${médecin}||${jour}` → nombre de semaines où il avait au moins une tâche ce jour-là. */
+  presence?: Map<string, number>
   weeksUsed: number
 }
+
+/** Lignes qui ne sont pas une tâche (présence) : absences, notes, ½ journées off. */
+const NON_TASK_ROWS = new Set(["Congés", "Vacances", "Congrès", "Notes du jour", "Entrées PSS", "1/2 journée off Matin", "1/2 journée off Après-midi"])
 
 const NURSE_SET = new Set<string>(NURSES)
 const REPLAY_SET = new Set<string>(REPLAY_ROWS)
@@ -61,9 +66,22 @@ export function buildPatternStats(
     .filter((w) => w.schedule && typeof w.schedule === "object")
     .sort((a, b) => (a.weekKey < b.weekKey ? 1 : -1))
     .slice(0, maxWeeks)
-  const stats: PatternStats = { slots: new Map(), pairs: new Map(), weeksUsed: sorted.length }
+  const stats: PatternStats = { slots: new Map(), pairs: new Map(), presence: new Map(), weeksUsed: sorted.length }
 
   sorted.forEach(({ schedule }, rank) => {
+    // Jours de présence : au moins une tâche ce jour-là (toutes lignes, propositions exclues)
+    const seen = new Set<string>()
+    for (const [row, days] of Object.entries(schedule)) {
+      if (NON_TASK_ROWS.has(row) || !days) continue
+      for (const day of DAYS) {
+        const cell = days[day]
+        if (!cell || cell.status === "pending") continue
+        for (const doc of Array.isArray(cell.value) ? cell.value : []) {
+          if (isLearnableDoctor(doc)) seen.add(`${doc}||${day}`)
+        }
+      }
+    }
+    for (const k of seen) stats.presence!.set(k, (stats.presence!.get(k) || 0) + 1)
     const recency = 1 + 0.5 * (1 - rank / Math.max(1, sorted.length))
     for (const row of REPLAY_ROWS) {
       const days = schedule[row]
@@ -112,4 +130,49 @@ export function buildPatternStatsFromFull(
     .filter(([k, s]) => /^\d{4}-W\d{2}$/.test(k) && k !== excludeWeekKey && s)
     .map(([weekKey, schedule]) => ({ weekKey, schedule: schedule as ScheduleData }))
   return buildPatternStats(weeks, maxWeeks)
+}
+
+/**
+ * Habitude forte sur une case : le médecin qui l'occupe le plus souvent, s'il représente
+ * au moins `minShare` du poids appris et un poids minimal (`minWeight` ≈ plusieurs semaines).
+ * Sert à proposer l'habitude dès le premier jet, à la place du choix du solveur.
+ */
+export function dominantHabit(
+  stats: PatternStats | undefined,
+  row: string,
+  day: string,
+  minShare = 0.5,
+  minWeight = 6,
+): string | null {
+  if (!stats || !REPLAY_SET.has(row)) return null
+  const bucket = stats.slots.get(`${row}||${day}`)
+  if (!bucket || bucket.size === 0) return null
+  let total = 0
+  let top: [string, number] | null = null
+  for (const [doc, w] of bucket) {
+    total += w
+    if (!top || w > top[1] || (w === top[1] && doc < top[0])) top = [doc, w]
+  }
+  if (!top || top[1] < minWeight || top[1] < minShare * total) return null
+  return top[0]
+}
+
+/** Cases (ligne) qu'un médecin tient d'habitude ce jour-là, de la plus fréquente à la moins fréquente. */
+export function learnedRowsForDoctor(stats: PatternStats | undefined, doctor: string, day: string): string[] {
+  if (!stats) return []
+  const scored: Array<[string, number]> = []
+  for (const row of REPLAY_ROWS) {
+    const w = stats.slots.get(`${row}||${day}`)?.get(doctor)
+    if (w) scored.push([row, w])
+  }
+  return scored.sort((a, b) => b[1] - a[1]).map(([r]) => r)
+}
+
+/**
+ * Le médecin vient-il d'habitude ce jour-là ? Sans historique suffisant (< 4 semaines) : oui.
+ * Sinon : au moins une tâche ce jour-là sur 1 semaine sur 4 de l'historique.
+ */
+export function usuallyPresentOnDay(stats: PatternStats | undefined, doctor: string, day: string): boolean {
+  if (!stats?.presence || stats.weeksUsed < 4) return true
+  return (stats.presence.get(`${doctor}||${day}`) || 0) >= stats.weeksUsed / 4
 }

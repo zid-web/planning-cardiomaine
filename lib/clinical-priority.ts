@@ -23,7 +23,7 @@ import { canAssignDoctorToSlot, type AssignmentContext } from "@/lib/slot-blocki
 import { isSolverProposalCell } from "@/lib/guard-api-mapping"
 import { isListedDoctor } from "@/lib/doctor-code"
 import { isOutsideUsualHorsSiteDay } from "@/lib/closed-slots"
-import { learnedCandidates, learnedPartners, type PatternStats } from "@/lib/pattern-replay"
+import { dominantHabit, learnedCandidates, learnedPartners, learnedRowsForDoctor, REPLAY_ROWS, usuallyPresentOnDay, type PatternStats } from "@/lib/pattern-replay"
 import { isValidNursePartner } from "@/lib/nurse-rules"
 import { DOC022_CLINICAL_ELIGIBILITY } from "@/lib/group-clinical-rules"
 import { DAYS, NURSES } from "@/lib/constants"
@@ -624,8 +624,120 @@ function applyClinicalPriorityRulesInner(
   next = fillCoroFirst(next, weekKey, vacations)
   next = enforceCoroPrecedenceAndRules(next)
   next = fillNursePartnersFromHistory(next, weekKey, vacations, stats)
+  next = applyStrongHabits(next, weekKey, vacations, stats)
   next = fillByPriority(next, weekKey, vacations, stats)
   next = enforceStressOncePerWeek(next, weekKey, vacations, stats)
   next = enforcePreOpDistinctDays(next, weekKey, vacations, stats)
   return next
+}
+
+/**
+ * Habitudes fortes dès le premier jet (consigne 17/12/2026) : sur une case proposée par le
+ * solveur (sans infirmière), si l'admin y met presque toujours le même médecin, c'est lui
+ * qui est proposé — ses propres propositions de la même demi-journée sont libérées pour
+ * qu'il soit disponible (elles sont ensuite repourvues par le remplissage par priorité).
+ */
+function applyStrongHabits(
+  schedule: ScheduleData,
+  weekKey: string,
+  vacations: DoctorVacation[],
+  stats?: PatternStats,
+): ScheduleData {
+  if (!stats) return schedule
+  let next = schedule
+  for (const row of REPLAY_ROWS) {
+    if (!next[row]) continue
+    const prefix = row.startsWith("Apm") ? "Apm" : "Matin"
+    for (const day of WEEKDAYS) {
+      const cell = next[row]?.[day]
+      const values = cellValues(next, row, day)
+      const movable = isMovableProposal(row, cell)
+      if (!movable && !isEmptyOpen(next, row, day)) continue
+      if (values.some((v) => (NURSES as readonly string[]).includes(v))) continue
+      const habit = dominantHabit(stats, row, day)
+      if (!habit || values.includes(habit) || !isEligibleForRow(row, habit)) continue
+      let trial = next
+      for (const v of values) trial = removeDoctor(trial, row, day, v)
+      const halfRows = row === "Pré-op" ? [] : slotRowsBelowCoro(prefix).filter((r) => r !== row)
+      trial = releaseProposals(trial, halfRows, day, habit)
+      if (!canAssign(trial, weekKey, habit, row, day, vacations)) continue
+      next = setProposal(trial, row, day, habit)
+    }
+  }
+  return next
+}
+
+/** Lignes qui ne comptent pas comme une tâche de la journée. */
+const NOT_A_TASK = new Set(["Congés", "Vacances", "Congrès", "Notes du jour", "Entrées PSS", "1/2 journée off Matin", "1/2 journée off Après-midi"])
+
+/** Médecins qui doivent avoir au moins une tâche chaque jour où ils sont présents. */
+export const DAILY_TASK_DOCTORS = ["A", "B", "G", "H", "K", "M", "O", "P", "R", "S", "T", "U", "V", "W", "Z"] as const
+
+const DAILY_FALLBACK_ROWS = [
+  "Matin - Cs PSS", "Apm - Cs PSS", "Matin - Cs Tessée", "Apm - Cs Tessée",
+  "Matin - ETT salle 1", "Matin - ETT salle 2", "Apm - ETT salle 1", "Apm - ETT salle 2",
+  "Matin - Stress", "Apm - Stress", "Matin - EE1", "Apm - EE1", "Matin - EE2", "Apm - EE2",
+  "Apm - RÉEDUCATION",
+]
+
+function hasTaskOnDay(schedule: ScheduleData, day: string, doctor: string): boolean {
+  return Object.keys(schedule).some(
+    (row) => !NOT_A_TASK.has(row) && cellValues(schedule, row, day).includes(doctor),
+  )
+}
+
+function ensureDailyTaskInner(
+  schedule: ScheduleData,
+  weekKey: string,
+  vacations: DoctorVacation[],
+  stats?: PatternStats,
+): ScheduleData {
+  let next = schedule
+  for (const day of WEEKDAYS) {
+    for (const doc of DAILY_TASK_DOCTORS) {
+      if (hasTaskOnDay(next, day, doc)) continue
+      // Jour où ce médecin ne vient pas d'habitude (temps partiel…) : pas de tâche imposée
+      if (!usuallyPresentOnDay(stats, doc, day)) continue
+      const rows = [...new Set([...learnedRowsForDoctor(stats, doc, day), ...DAILY_FALLBACK_ROWS])]
+        .filter((r) => next[r] && isEligibleForRow(r, doc))
+      for (const row of rows) {
+        const cell = next[row]?.[day]
+        const values = cellValues(next, row, day)
+        const isCs = row.includes(" - Cs ")
+        // Case vide ouverte, ou consultation encore proposée (une Cs accueille plusieurs médecins)
+        const free = isEmptyOpen(next, row, day)
+        const joinCs = isCs && isMovableProposal(row, cell) && !values.includes(doc)
+        if (!free && !joinCs) continue
+        if (!canAssign(next, weekKey, doc, row, day, vacations)) continue
+        next = free
+          ? setProposal(next, row, day, doc)
+          : withCell(next, row, day, { ...(cell as CellData), value: [...values, doc], type: "doctor", status: "pending" })
+        break
+      }
+    }
+  }
+  return next
+}
+
+/**
+ * Chaque médecin présent a au moins une tâche par jour (consigne 17/12/2026) : un médecin
+ * sans aucune vacation un jour de semaine est proposé sur une case libre où les règles
+ * l'autorisent — d'abord celles qu'il tient d'habitude ce jour-là, sinon Cs / ETT / Stress /
+ * EE / Rééducation. Ne touche jamais une case validée ou saisie ; absences et congés sont
+ * respectés par la validation de l'affectation manuelle.
+ */
+export function ensureDailyTaskForEachDoctor(
+  schedule: ScheduleData,
+  weekKey: string,
+  vacations: DoctorVacation[] = [],
+  stats?: PatternStats,
+  ctx?: AssignmentContext,
+): ScheduleData {
+  const previous = activeContext
+  if (ctx) activeContext = ctx
+  try {
+    return ensureDailyTaskInner(schedule, weekKey, vacations, stats)
+  } finally {
+    activeContext = previous
+  }
 }

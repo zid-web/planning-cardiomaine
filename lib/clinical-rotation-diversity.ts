@@ -23,7 +23,7 @@
  * saisie existante ».
  */
 import { DAYS } from "@/lib/constants"
-import { applyClinicalPriorityRules } from "@/lib/clinical-priority"
+import { applyClinicalPriorityRules, ensureDailyTaskForEachDoctor } from "@/lib/clinical-priority"
 import { doctorsOnStress } from "@/lib/stress-weekly"
 import type { PatternStats } from "@/lib/pattern-replay"
 import { dateStrForWeekDay } from "@/lib/fixed-assignments"
@@ -188,5 +188,7 @@ export function applyClinicalRotationRules(
   next = diversifyStress(next, weekKey, vacations)
   next = diversifyReeduc(next, weekKey, vacations)
   next = fillCsPssFallback(next, weekKey, vacations)
+  // Chaque médecin présent : au moins une tâche par jour (consigne 17/12/2026)
+  next = ensureDailyTaskForEachDoctor(next, weekKey, vacations, stats, ctx)
   return next
 }
