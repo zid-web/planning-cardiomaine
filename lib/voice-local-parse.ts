@@ -49,7 +49,12 @@ function toIsoLocal(d: Date): string {
   return `${y}-${m}-${day}`
 }
 
-function resolveRelativeDate(text: string, referenceIso: string): string | null {
+/**
+ * @param weekStartIso lundi de la semaine **affichée** : un jour nommé (« mardi ») désigne ce jour
+ * de la semaine affichée (« mardi prochain » = semaine suivante). Sans elle, repli sur l'ancien
+ * calcul (prochain jour de ce nom à partir d'aujourd'hui).
+ */
+function resolveRelativeDate(text: string, referenceIso: string, weekStartIso?: string): string | null {
   const ref = new Date(`${referenceIso}T12:00:00`)
   if (Number.isNaN(ref.getTime())) return null
   const t = text.toLowerCase()
@@ -69,6 +74,12 @@ function resolveRelativeDate(text: string, referenceIso: string): string | null 
 
   for (const [name, targetDow] of Object.entries(DAY_OFFSETS)) {
     if (!t.includes(name)) continue
+    const weekStart = weekStartIso ? new Date(`${weekStartIso}T12:00:00`) : null
+    if (weekStart && !Number.isNaN(weekStart.getTime())) {
+      const out = new Date(weekStart)
+      out.setDate(weekStart.getDate() + ((targetDow + 6) % 7) + (/\bprochain/.test(t) ? 7 : 0))
+      return toIsoLocal(out)
+    }
     const cur = ref.getDay()
     let delta = (targetDow - cur + 7) % 7
     if (delta === 0 && !/\bce\b/.test(t)) delta = 7
@@ -78,6 +89,15 @@ function resolveRelativeDate(text: string, referenceIso: string): string | null 
     return toIsoLocal(out)
   }
   return null
+}
+
+/**
+ * Date d'une consigne : jour nommé → ce jour de la semaine affichée (« prochain » = +7) ;
+ * « demain » / « aujourd'hui » / date ISO inchangés. Sert aussi à recaler la date renvoyée
+ * par le serveur (qui compte à partir d'aujourd'hui).
+ */
+export function resolveCommandDate(text: string, referenceIso: string, weekStartIso?: string): string | null {
+  return resolveRelativeDate(text, referenceIso, weekStartIso)
 }
 
 function matchKnownDoctor(token: string, known: string[]): string | null {
@@ -96,10 +116,10 @@ function findDoctorsInText(text: string, known: string[]): string[] {
   let cleaned = text.toLowerCase()
   
   // Remplacer les alias phonétiques courants
+  // Mots entiers uniquement (sinon « ch » de « prochain » devenait CH, « val » de « intervalle »…)
   for (const [alias, code] of Object.entries(DOCTOR_SPEECH_ALIASES)) {
-    if (cleaned.includes(alias)) {
-      cleaned = cleaned.replace(new RegExp(alias, "g"), ` ${code} `)
-    }
+    const re = new RegExp(`(^|[^a-zà-ÿ0-9])${alias.replace(/[-]/g, "\\-")}(?=$|[^a-zà-ÿ0-9])`, "g")
+    cleaned = cleaned.replace(re, `$1 ${code} `)
   }
 
   // Nettoyer les termes parasites "dr", "docteur", "médecin"
@@ -201,11 +221,12 @@ export function parseVoiceCommandLocally(
   text: string,
   referenceDate: string,
   knownDoctors: string[],
+  weekStartIso?: string,
 ): LocalVoiceCommand | null {
   const trimmed = (text || "").trim()
   if (!trimmed || !knownDoctors?.length) return null
 
-  const date = resolveRelativeDate(trimmed, referenceDate)
+  const date = resolveRelativeDate(trimmed, referenceDate, weekStartIso)
   if (!date) return null
 
   const doctors = findDoctorsInText(trimmed, knownDoctors)
@@ -229,6 +250,16 @@ export function parseVoiceCommandLocally(
         doctor_out: dout,
         confidence: "high",
       }
+    }
+  }
+
+  // « X à la place de Y » : X entre, Y sort
+  const aLaPlace = trimmed.match(/\b([A-Za-z0-9]+)\s+(?:à|a)\s+la\s+place\s+(?:de|du|d')\s*([A-Za-z0-9]+)\b/i)
+  if (aLaPlace) {
+    const din = matchKnownDoctor(aLaPlace[1], knownDoctors)
+    const dout = matchKnownDoctor(aLaPlace[2], knownDoctors)
+    if (din) {
+      return { date, slot, activity, doctor_in: din, doctor_out: dout, confidence: "high" }
     }
   }
 

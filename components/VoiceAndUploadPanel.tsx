@@ -24,6 +24,7 @@ import {
 import {
   isDoctorInValidationError,
   parseVoiceCommandLocally,
+  resolveCommandDate,
   shouldUseLocalVoiceFallback,
 } from '@/lib/voice-local-parse'
 import {
@@ -340,7 +341,7 @@ export function VoiceAndUploadPanel({
     }
 
     // Tenter l'interprétation locale immédiate (<50ms)
-    const localParsed = parseVoiceCommandLocally(trimmed, payload.reference_date, knownDoctors)
+    const localParsed = parseVoiceCommandLocally(trimmed, payload.reference_date, knownDoctors, resolveWeekStart())
     if (localParsed?.doctor_in) {
       const successMessage = `✨ Appliqué : ${formatPersonLabel(localParsed.doctor_in)} → ${localParsed.activity} (${localParsed.slot}) le ${localParsed.date}`
       setStatus({ type: "success", message: successMessage })
@@ -378,7 +379,7 @@ export function VoiceAndUploadPanel({
         // Repli local : doctor_in=null, ou slot/activité refusés par Render
         // (ex. weekend/ASTREINTE — le front mappe déjà via resolveRowKey).
         if (shouldUseLocalVoiceFallback(msg)) {
-          const local = parseVoiceCommandLocally(trimmed, payload.reference_date, knownDoctors)
+          const local = parseVoiceCommandLocally(trimmed, payload.reference_date, knownDoctors, resolveWeekStart())
           if (local?.doctor_in) {
             const reason = isDoctorInValidationError(msg)
               ? "le serveur n’a pas renvoyé doctor_in"
@@ -407,6 +408,9 @@ export function VoiceAndUploadPanel({
       if (data?.parsed_command) {
         const pc = data.parsed_command
         if (pc.activity) pc.activity = String(pc.activity).toUpperCase()
+        // Jour nommé = jour de la semaine affichée (le serveur compte à partir d'aujourd'hui)
+        const localDate = resolveCommandDate(trimmed, payload.reference_date, resolveWeekStart())
+        if (localDate) pc.date = localDate
         if (pc.activity === "NCT") {
           pc.slot = "nuit"
         }
@@ -447,7 +451,7 @@ export function VoiceAndUploadPanel({
     } finally {
       setIsLoading(false)
     }
-  }, [onCommandExecuted, knownDoctors, resolveWeekRequest])
+  }, [onCommandExecuted, knownDoctors, resolveWeekRequest, resolveWeekStart])
 
   const handleFileUpload = useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
