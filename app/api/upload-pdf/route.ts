@@ -77,7 +77,8 @@ export async function POST(req: NextRequest) {
     const response = await fetch(url.toString(), {
       method: 'POST',
       headers: {
-        ...(API_KEY && { 'x-api-key': API_KEY, 'X-API-Key': API_KEY }),
+        // Un seul en-tête : « x-api-key » + « X-API-Key » sont fusionnés en « clé, clé » → 401
+        ...(API_KEY && { 'X-API-Key': API_KEY }),
       },
       body: uploadFormData,
     });
