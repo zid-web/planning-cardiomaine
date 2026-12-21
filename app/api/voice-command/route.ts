@@ -44,7 +44,8 @@ export async function POST(req: NextRequest) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(API_KEY && { 'x-api-key': API_KEY, 'X-API-Key': API_KEY }),
+        // Un seul en-tête : « x-api-key » + « X-API-Key » sont fusionnés en « clé, clé » → 401
+        ...(API_KEY && { 'X-API-Key': API_KEY }),
       },
       body: JSON.stringify(body),
     });

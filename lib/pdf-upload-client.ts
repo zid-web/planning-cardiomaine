@@ -53,7 +53,7 @@ export async function uploadPlanningPdfDirect(
     body: formData,
     signal: opts?.signal,
     headers: publicKey
-      ? { "x-api-key": publicKey, "X-API-Key": publicKey }
+      ? { "X-API-Key": publicKey }
       : undefined,
   })
 
