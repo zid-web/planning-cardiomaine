@@ -58,6 +58,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { CardiomaineMark } from "@/components/brand/cardiomaine-mark"
 import { LiveClock } from "@/components/live-clock"
 import { LearnMoreModal } from "@/components/learn-more-modal"
+import { finalizeImportedCells } from "@/lib/voice-import-apply"
 import type { CellData, FullSchedule, ScheduleData } from "@/lib/types"
 import { ACTIVITY_ICONS, DAYS, DOCTOR_COLORS, DOCTORS } from "@/lib/constants"
 import { adminEditsAreValidated } from "@/lib/staff-admin"
@@ -2597,6 +2598,7 @@ export function ScheduleApp({
         return
       }
 
+      const original = schedule
       let next = schedule
       let changed = false
       let targetWeekKey = weekKey
@@ -2617,7 +2619,15 @@ export function ScheduleApp({
           const base =
             fullSchedule[targetWeekKey] || generateWeekSchedule(targetWeekKey, vacations)
           const before = JSON.stringify(base)
-          const updated = applyParsedCommandToSchedule(base, cmd)
+          // Saisie admin : prioritaire sur les règles et transmise au solveur (consigne 21/12/2026)
+          const finalized = finalizeImportedCells(
+            base,
+            applyParsedCommandToSchedule(base, cmd),
+            targetWeekKey,
+            vacations,
+          )
+          const updated = finalized.schedule
+          if (finalized.warnings.length) toast.warning(finalized.warnings.slice(0, 3).join("\n"))
           if (JSON.stringify(updated) !== before) {
             setFullSchedule((prev) => ({ ...prev, [targetWeekKey]: updated }))
             void (async () => {
@@ -2684,6 +2694,16 @@ export function ScheduleApp({
       if (warnings.length) toast.warning(warnings.slice(0, 3).join("\n"))
 
       if (changed) {
+        // Cases touchées par la consigne / l'import = saisies admin : conservées par les règles
+        // automatiques et transmises au solveur comme affectations fixes (consigne 21/12/2026).
+        const finalized = finalizeImportedCells(original, next, weekKey, vacations)
+        next = finalized.schedule
+        if (finalized.warnings.length) {
+          toast.warning(
+            finalized.warnings.slice(0, 3).join("\n") +
+              (finalized.warnings.length > 3 ? `\n… +${finalized.warnings.length - 3}` : ""),
+          )
+        }
         const source: ScheduleSaveSource = data?.raw_extraction?.rows?.length
           ? "pdf"
           : data?.mapped_existing_schedule && !data?.parsed_command
