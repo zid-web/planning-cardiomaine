@@ -38,7 +38,6 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
 
     const url = new URL(`${RENDER_API_URL}/voice-command`);
-    if (API_KEY) url.searchParams.set('x_api_key', API_KEY);
 
     const response = await fetch(url.toString(), {
       method: 'POST',

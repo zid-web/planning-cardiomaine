@@ -31,9 +31,9 @@ function formatError(data: unknown, status: number): string {
 
 /**
  * POST direct Render `/upload-planning-pdf`.
- * Pas de clé API côté client (le service accepte les appels publics ou via
- * `x_api_key` query uniquement si `NEXT_PUBLIC_GUARD_API_KEY` est défini —
- * déconseillé ; préférer laisser Render ouvert ou proxy court).
+ * Clé API : en-tête `X-API-Key` uniquement si `NEXT_PUBLIC_GUARD_API_KEY` est défini (déconseillé :
+ * clé visible dans le navigateur). Jamais dans l'URL — elle apparaîtrait en clair dans les logs.
+ * Sans clé publique, un refus 401 bascule sur le proxy `/api/upload-pdf` (clé côté serveur).
  */
 export async function uploadPlanningPdfDirect(
   file: File,
@@ -46,7 +46,6 @@ export async function uploadPlanningPdfDirect(
 
   const url = new URL(`${GUARD_API_PUBLIC_URL}/upload-planning-pdf`)
   const publicKey = process.env.NEXT_PUBLIC_GUARD_API_KEY
-  if (publicKey) url.searchParams.set("x_api_key", publicKey)
 
   const response = await fetch(url.toString(), {
     method: "POST",

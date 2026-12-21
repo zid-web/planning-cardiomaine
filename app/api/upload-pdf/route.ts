@@ -72,7 +72,6 @@ export async function POST(req: NextRequest) {
     uploadFormData.append('week_start_date', week_start_date as string);
 
     const url = new URL(`${RENDER_API_URL}/upload-planning-pdf`);
-    if (API_KEY) url.searchParams.set('x_api_key', API_KEY);
 
     const response = await fetch(url.toString(), {
       method: 'POST',
