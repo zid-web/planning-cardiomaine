@@ -289,10 +289,29 @@ export function ScheduleApp({
 }) {
   // `selectedTab` : surbrillance immédiate du bouton ; `activeTab` : contenu, différé —
   // le rendu de la grille globale (INP) ne bloque plus le clic sur l'onglet.
-  const [selectedTab, setActiveTab] = useState<"today" | "week" | "all">("today")
+  // Accueil = vue Globale, sur la semaine de la date de connexion (consigne 21/12/2026)
+  const [selectedTab, setActiveTab] = useState<"today" | "week" | "all">("all")
   const activeTab = useDeferredValue(selectedTab)
   const [highlightMyShifts, setHighlightMyShifts] = useState(false)
   const [currentDate, setCurrentDate] = useState(new Date()) // Track current date
+
+  // Retour dans l'app après une longue absence (onglet / appli mobile restés ouverts) : même
+  // accueil qu'à la connexion — vue Globale, semaine du jour.
+  useEffect(() => {
+    const AWAY_MS = 30 * 60 * 1000
+    let hiddenAt: number | null = null
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        hiddenAt = Date.now()
+      } else if (hiddenAt !== null && Date.now() - hiddenAt >= AWAY_MS) {
+        hiddenAt = null
+        setActiveTab("all")
+        setCurrentDate(new Date())
+      }
+    }
+    document.addEventListener("visibilitychange", onVisibility)
+    return () => document.removeEventListener("visibilitychange", onVisibility)
+  }, [])
   const [selectedCell, setSelectedCell] = useState<{ row: string; day: string } | null>(null)
   const [noteModalOpen, setNoteModalOpen] = useState(false)
   // Hauteur réellement visible (hors clavier virtuel) pour la fenêtre "Notes du
