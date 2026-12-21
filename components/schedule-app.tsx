@@ -2636,6 +2636,8 @@ export function ScheduleApp({
                   source: "voice",
                 })
                 toast.success(`Commande appliquée sur ${targetWeekKey} (semaine de la consigne)`)
+                // Affiche la semaine modifiée : le changement est visible immédiatement
+                setCurrentDate(new Date(`${cmd.date}T12:00:00`))
               } catch (err) {
                 console.error("[voice] cross-week save failed:", err)
                 toast.error("Commande appliquée en mémoire mais sauvegarde en échec")
