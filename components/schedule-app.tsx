@@ -51,6 +51,8 @@ import {
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Calendar as WeekPickerCalendar } from "@/components/ui/calendar"
+import { fr as frLocale } from "date-fns/locale"
 import { Card, CardTitle, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Label } from "@/components/ui/label"
@@ -415,6 +417,7 @@ export function ScheduleApp({
     text: "",
   })
   const [praticienPopoverOpen, setPraticienPopoverOpen] = useState(false)
+  const [weekPickerOpen, setWeekPickerOpen] = useState(false)
   /** In Global view the admin toolbar starts collapsed to free vertical space for the grid */
   const [toolbarExpanded, setToolbarExpanded] = useState(false)
   const [isExportingPdf, setIsExportingPdf] = useState(false)
@@ -3067,15 +3070,59 @@ export function ScheduleApp({
                 >
                   <ChevronRight className="h-4 w-4" />
                 </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={goToToday}
-                  title="Semaine actuelle"
-                  className="h-7 w-7 rounded-lg text-blue-600 hover:bg-blue-50"
-                >
-                  <CalendarIcon className="h-3.5 w-3.5" />
-                </Button>
+                {/* Petit agenda : choisir la semaine en cliquant sur un jour */}
+                <Popover open={weekPickerOpen} onOpenChange={setWeekPickerOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      title="Choisir une semaine"
+                      aria-label="Choisir une semaine"
+                      className="h-7 w-7 rounded-lg text-blue-600 hover:bg-blue-50"
+                    >
+                      <CalendarIcon className="h-3.5 w-3.5" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="center" className="w-auto p-0">
+                    {(() => {
+                      const monday = new Date(currentDate)
+                      monday.setHours(12, 0, 0, 0)
+                      monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7))
+                      const sunday = new Date(monday)
+                      sunday.setDate(monday.getDate() + 6)
+                      return (
+                        <WeekPickerCalendar
+                          locale={frLocale}
+                          weekStartsOn={1}
+                          ISOWeek
+                          showWeekNumber
+                          defaultMonth={currentDate}
+                          modifiers={{ semaineAffichee: { from: monday, to: sunday } }}
+                          modifiersClassNames={{
+                            semaineAffichee: "bg-blue-100 text-blue-900 font-bold rounded-none",
+                          }}
+                          onDayClick={(day) => {
+                            setCurrentDate(new Date(day.getFullYear(), day.getMonth(), day.getDate(), 12))
+                            setWeekPickerOpen(false)
+                          }}
+                        />
+                      )
+                    })()}
+                    <div className="border-t p-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 w-full text-xs font-bold"
+                        onClick={() => {
+                          goToToday()
+                          setWeekPickerOpen(false)
+                        }}
+                      >
+                        Semaine actuelle
+                      </Button>
+                    </div>
+                  </PopoverContent>
+                </Popover>
               </div>
 
               {/* Warnings / Solver proposals warnings */}
