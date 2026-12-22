@@ -152,7 +152,7 @@ import { getAdminInboxCounts, type AdminInboxCounts } from "@/app/actions/inbox-
 import { listRemovedAssignments, weekOverlapsRange, type RemovedAssignment } from "@/lib/vacation-impact"
 import { getChangeRequestsHistory } from "@/app/actions/change-request-actions"
 import { isWomComboWeekend } from "@/lib/weekend-wom-rules"
-import { getAllVacations } from "@/app/actions/vacation-actions"
+import { addVacation, getAllVacations } from "@/app/actions/vacation-actions"
 import { applyChangeRequest, rejectChangeRequest, deleteChangeRequest, getChangeRequestsForWeek } from "@/app/actions/change-request-actions"
 import { VacationsButton } from "@/components/vacations-button"
 import { VacationsBadge } from "@/components/vacations-badge"
@@ -2545,6 +2545,7 @@ export function ScheduleApp({
         activity: string
         doctor_out?: string | null
         doctor_in: string
+        end_date?: string
       }
       nct_assignments?: NctAssignment[]
       updated_schedule?: { assignments?: Array<any>; warnings?: string[] }
@@ -2596,6 +2597,38 @@ export function ScheduleApp({
           }
         })()
         return
+      }
+
+      // Absence dictée (« FV est absent la semaine 53 ») = vrai congé : enregistré dans les congés,
+      // ce qui retire le médecin de ses cases (gardes comprises) et le bloque pour le solveur.
+      {
+        const pc = data?.parsed_command
+        const act = String(pc?.activity || "").toUpperCase()
+        if (pc?.doctor_in && pc.date && (act === "VACANCES" || act === "CONGES" || act === "CONGE" || act === "CONGRES")) {
+          const start = pc.date
+          const end = pc.end_date && pc.end_date >= start ? pc.end_date : start
+          const doctor = pc.doctor_in
+          void (async () => {
+            const res = await addVacation(
+              doctor,
+              start,
+              end,
+              act === "CONGRES" ? "Congrès (consigne vocale)" : "Absence (consigne vocale)",
+            )
+            if (!res.success) {
+              toast.error(`Absence non enregistrée : ${res.error || "erreur inconnue"}`)
+              return
+            }
+            await loadVacations()
+            setCurrentDate(new Date(`${start}T12:00:00`))
+            toast.success(
+              start === end
+                ? `${doctor} absent le ${start} : retiré de ses cases`
+                : `${doctor} absent du ${start} au ${end} : retiré de ses cases`,
+            )
+          })()
+          return
+        }
       }
 
       const original = schedule

@@ -24,6 +24,7 @@ import {
 import {
   isDoctorInValidationError,
   parseVoiceCommandLocally,
+  resolveAbsenceRange,
   resolveCommandDate,
   shouldUseLocalVoiceFallback,
 } from '@/lib/voice-local-parse'
@@ -343,7 +344,14 @@ export function VoiceAndUploadPanel({
     // Tenter l'interprétation locale immédiate (<50ms)
     const localParsed = parseVoiceCommandLocally(trimmed, payload.reference_date, knownDoctors, resolveWeekStart())
     if (localParsed?.doctor_in) {
-      const successMessage = `✨ Appliqué : ${formatPersonLabel(localParsed.doctor_in)} → ${localParsed.activity} (${localParsed.slot}) le ${localParsed.date}`
+      const isAbsence = /^(VACANCES|CONGRES)$/.test(String(localParsed.activity))
+      const successMessage = isAbsence
+        ? `✨ ${formatPersonLabel(localParsed.doctor_in)} absent ${
+            localParsed.end_date && localParsed.end_date !== localParsed.date
+              ? `du ${localParsed.date} au ${localParsed.end_date}`
+              : `le ${localParsed.date}`
+          } — enregistrement du congé…`
+        : `✨ Appliqué : ${formatPersonLabel(localParsed.doctor_in)} → ${localParsed.activity} (${localParsed.slot}) le ${localParsed.date}`
       setStatus({ type: "success", message: successMessage })
       toast.success(successMessage)
       setTranscript("")
@@ -411,6 +419,12 @@ export function VoiceAndUploadPanel({
         // Jour nommé = jour de la semaine affichée (le serveur compte à partir d'aujourd'hui)
         const localDate = resolveCommandDate(trimmed, payload.reference_date, resolveWeekStart())
         if (localDate) pc.date = localDate
+        // Absence sur une période (« semaine 53 », « du 28/12 au 03/01 »)
+        const range = resolveAbsenceRange(trimmed, payload.reference_date, resolveWeekStart())
+        if (range && /VACANCES|CONGE|CONGRES/.test(String(pc.activity))) {
+          pc.date = range.start
+          pc.end_date = range.end
+        }
         if (pc.activity === "NCT") {
           pc.slot = "nuit"
         }
