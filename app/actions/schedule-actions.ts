@@ -4,7 +4,6 @@ import { createClient } from "@/lib/supabase/server"
 import type { ScheduleData } from "@/lib/types"
 import { revalidatePath } from "next/cache"
 import { diffScheduleCells, type ScheduleSaveSource } from "@/lib/schedule-diff"
-import { upsertWeeklyEquity } from "@/lib/equity-tracking"
 import { getCaller } from "@/lib/server-auth"
 import { stripRetiredRows } from "@/lib/schedule-utils"
 
@@ -115,10 +114,9 @@ async function saveScheduleToDbUnsafe(
     return { data: null, error: error.message }
   }
 
-  // Snapshot d'équité hebdo (CellData.value) — ne bloque jamais la sauvegarde
-  if (weekKey !== "full_schedule") {
-    await upsertWeeklyEquity(weekKey, scheduleData)
-  }
+  // Pas de snapshot d'équité : `doctor_equity_weekly` n'accepte que le service_role (refus RLS
+  // à chaque sauvegarde) et doit rester vide — une table remplie partiellement remplacerait le
+  // recalcul sur l'historique complet des plannings (calculateEquityPoints) et fausserait l'équité.
 
   // G2: cell-level history (never for the mega-blob)
   if (weekKey !== "full_schedule") {
