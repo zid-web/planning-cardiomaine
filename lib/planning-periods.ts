@@ -18,14 +18,14 @@ export const PERIODS: { key: PeriodKey; label: string; hours: string }[] = [
 
 /** Teintes : `solid` pour les rails et pastilles, `soft` pour les fonds, `ink` pour le texte. */
 export const PERIOD_COLORS: Record<PeriodKey, { solid: string; soft: string; ink: string }> = {
-  jour: { solid: "#64748B", soft: "#F1F4F8", ink: "#334155" },
-  matin: { solid: "#2F7FD8", soft: "#EAF3FD", ink: "#16457A" },
-  apm: { solid: "#E09A1F", soft: "#FDF4E3", ink: "#7A4E05" },
-  nuit: { solid: "#5B4BD6", soft: "#EFEDFC", ink: "#2F2380" },
+  jour: { solid: "#64748B", soft: "var(--p-jour-soft, #F1F4F8)", ink: "var(--p-jour-ink, #334155)" },
+  matin: { solid: "#2F7FD8", soft: "var(--p-matin-soft, #EAF3FD)", ink: "var(--p-matin-ink, #16457A)" },
+  apm: { solid: "#E09A1F", soft: "var(--p-apm-soft, #FDF4E3)", ink: "var(--p-apm-ink, #7A4E05)" },
+  nuit: { solid: "#5B4BD6", soft: "var(--p-nuit-soft, #EFEDFC)", ink: "var(--p-nuit-ink, #2F2380)" },
 }
 
-export const PULSE = "#E23D4B"
-export const INK = "#0F1E33"
+export const PULSE = "var(--pulse, #E23D4B)"
+export const INK = "var(--ink, #0F1E33)"
 
 export function periodOf(activity: string): PeriodKey {
   if (activity.includes("Nuit") || activity.includes("Soir")) return "nuit"

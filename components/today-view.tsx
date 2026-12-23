@@ -246,7 +246,7 @@ export function TodayView({
                                   "rounded-lg border bg-white px-3 py-2.5",
                                   task.isSolverProposal ? "border-violet-300 border-dashed" : "border-slate-200",
                                 )}
-                                style={onCall ? { borderColor: "#F3B5BB", background: "#FFF7F8" } : undefined}
+                                style={onCall ? { borderColor: "var(--oncall-edge, #F3B5BB)", background: "var(--oncall-tint, #FFF7F8)" } : undefined}
                               >
                                 <div className="flex items-start justify-between gap-2">
                                   <p className="min-w-0 text-[15px] font-semibold leading-snug text-slate-900">

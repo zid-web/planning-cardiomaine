@@ -57,8 +57,8 @@ function TaskChip({ activity, day, doctorCode, dense, showPeriod }: { activity: 
         absent && "italic",
       )}
       style={{
-        background: onCall ? "#FDECEE" : c.soft,
-        color: onCall ? "#8E1622" : absent ? "#475569" : c.ink,
+        background: onCall ? "var(--oncall-soft, #FDECEE)" : c.soft,
+        color: onCall ? "var(--oncall-ink, #8E1622)" : absent ? "var(--absent-ink, #475569)" : c.ink,
         boxShadow: `inset 3px 0 0 ${onCall ? PULSE : c.solid}`,
       }}
     >

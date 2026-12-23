@@ -6,6 +6,7 @@ import { SpeedInsights } from "@vercel/speed-insights/next"
 import { Toaster } from "sonner"
 import AppUpdateWatcher from "@/components/app-update-watcher"
 import { BUILD_ID } from "@/lib/build-id"
+import { ThemeProvider } from "@/components/theme-provider"
 import "./globals.css"
 
 /**
@@ -94,11 +95,13 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="fr" className={`${geistSans.variable} ${geistMono.variable} h-full overflow-hidden`}>
+    <html lang="fr" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} h-full overflow-hidden`}>
       <body className={`font-sans antialiased h-full overflow-hidden m-0 p-0`}>
-        <div id="root" className="h-full overflow-hidden">
-          {children}
-        </div>
+        <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false} disableTransitionOnChange>
+          <div id="root" className="h-full overflow-hidden">
+            {children}
+          </div>
+        </ThemeProvider>
         <Toaster richColors position="top-center" />
         {/* Détecte une nouvelle version après déploiement et rattrape les
             chunks manquants sur un onglet resté ouvert. */}

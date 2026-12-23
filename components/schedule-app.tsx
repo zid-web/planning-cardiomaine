@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useCallback, useEffect, useDeferredValue, lazy, Suspense } from "react"
 import { useRouter } from "next/navigation"
+import { useTheme } from "next-themes"
 import {
   AlertTriangle,
   BarChart3,
@@ -65,7 +66,7 @@ import type { CellData, FullSchedule, ScheduleData } from "@/lib/types"
 import { ACTIVITY_ICONS, DAYS, DOCTOR_COLORS, DOCTORS } from "@/lib/constants"
 import { adminEditsAreValidated } from "@/lib/staff-admin"
 import { generateWeekSchedule, getWeekDates, getWeekNumber, getFrenchPublicHolidays } from "@/lib/schedule-utils"
-import { groupStartingAt, rowGroupOf } from "@/lib/row-groups"
+import { groupStartingAt, ROW_GROUPS, rowGroupOf, rowGroupScreenColors, type RowGroupId } from "@/lib/row-groups"
 import {
   calculateMonthlyWorkloadStats,
   sortedTaskEntries,
@@ -160,6 +161,22 @@ import { VacationsButton } from "@/components/vacations-button"
 import { VacationsBadge } from "@/components/vacations-badge"
 import { TodayView } from "@/components/today-view"
 import { WeekView } from "@/components/week-view"
+import { listConflicts } from "@/lib/planning-insights"
+import { isMovableRow, planMove, removeDoctorFromCellData, writeCell, type CellChange, type MoveRequest } from "@/lib/planning-move"
+import {
+  AppSidebar,
+  CommandPalette,
+  MobileNav,
+  NotificationsBell,
+  ShortcutsDialog,
+  useAppShortcuts,
+  type AppAction,
+  type AppNotification,
+  APP_TABS,
+  type AppTab,
+} from "@/components/premium/navigation"
+import { GridContextMenu, GridToolbar, EMPTY_GRID_FILTER, type GridFilter } from "@/components/premium/grid-tools"
+import { useIsDark } from "@/components/premium/use-display"
 import { DoctorVacation } from "@/lib/types"
 
 // Enregistrements et générations suivis : la mise à jour automatique de l'app
@@ -173,6 +190,12 @@ const VoiceAndUploadPanel = lazy(() =>
   import("@/components/VoiceAndUploadPanel").then((m) => ({ default: m.VoiceAndUploadPanel })),
 )
 // Dialogues lourds (recharts, etc.) : chargés à la première ouverture, pas au démarrage.
+const DashboardView = lazy(() =>
+  import("./premium/dashboard-view").then((m) => ({ default: m.DashboardView })),
+)
+const TeamView = lazy(() => import("./premium/team-view").then((m) => ({ default: m.TeamView })))
+const MonthView = lazy(() => import("./premium/month-view").then((m) => ({ default: m.MonthView })))
+const DoctorSheet = lazy(() => import("./premium/doctor-sheet").then((m) => ({ default: m.DoctorSheet })))
 const StatsDialog = lazy(() => import("./stats-dialog").then((m) => ({ default: m.StatsDialog })))
 const GuardCalendarDialog = lazy(() =>
   import("./guard-calendar-dialog").then((m) => ({ default: m.GuardCalendarDialog })),
@@ -293,7 +316,7 @@ export function ScheduleApp({
   // `selectedTab` : surbrillance immédiate du bouton ; `activeTab` : contenu, différé —
   // le rendu de la grille globale (INP) ne bloque plus le clic sur l'onglet.
   // Accueil = vue Globale, sur la semaine de la date de connexion (consigne 21/12/2026)
-  const [selectedTab, setActiveTab] = useState<"today" | "week" | "all">("all")
+  const [selectedTab, setActiveTab] = useState<AppTab>("all")
   const activeTab = useDeferredValue(selectedTab)
   const [highlightMyShifts, setHighlightMyShifts] = useState(false)
   const [currentDate, setCurrentDate] = useState(new Date()) // Track current date
@@ -316,6 +339,18 @@ export function ScheduleApp({
     return () => document.removeEventListener("visibilitychange", onVisibility)
   }, [])
   const [selectedCell, setSelectedCell] = useState<{ row: string; day: string } | null>(null)
+  const isDark = useIsDark()
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [doctorSheet, setDoctorSheet] = useState<string | null>(null)
+  const [gridFilter, setGridFilter] = useState<GridFilter>(EMPTY_GRID_FILTER)
+  /** Menu « Déplacer » : médecin en attente d'une case d'arrivée (clic ou doigt). */
+  const [moving, setMoving] = useState<{ doctor: string; row: string; day: string } | null>(null)
+  /** Case ou ligne à montrer dans la grille dès qu'elle est affichée. */
+  const [reveal, setReveal] = useState<{ row: string; day?: string } | null>(null)
+  const gridRef = React.useRef<HTMLDivElement>(null)
+  const draggedDoctor = React.useRef<Omit<MoveRequest, "to"> | null>(null)
+  const { setTheme } = useTheme()
   const [noteModalOpen, setNoteModalOpen] = useState(false)
   // Hauteur réellement visible (hors clavier virtuel) pour la fenêtre "Notes du
   // jour" : sur iPhone/Android, `fixed inset-0` ne se redimensionne pas
@@ -1069,13 +1104,30 @@ export function ScheduleApp({
   }, [fullSchedule, weekKey, vacations, vacationsReady, previousSundayGuardDoctor, nctCalendar, atlNightCalendar])
 
   // Incohérences (nuits consécutives, créneau déjà pris, case fermée…) : même validation que la
-  // saisie manuelle, calculée une fois par planning affiché — seulement sur la vue Globale.
+  // saisie manuelle, calculée une fois par planning affiché (grille, tableau de bord, notifications).
   const ruleConflicts = useMemo(
-    () =>
-      activeTab === "all"
-        ? computeRuleConflicts(schedule, weekKey, vacations, { previousSundayGuardDoctor })
-        : new Map<string, string>(),
-    [activeTab, schedule, weekKey, vacations, previousSundayGuardDoctor],
+    () => computeRuleConflicts(schedule, weekKey, vacations, { previousSundayGuardDoctor }),
+    [schedule, weekKey, vacations, previousSundayGuardDoctor],
+  )
+  /** Semaines enregistrées, avec la semaine affichée telle qu'elle est à l'écran. */
+  const displayedFullSchedule = useMemo(() => ({ ...fullSchedule, [weekKey]: schedule }), [fullSchedule, weekKey, schedule])
+  // Case demandée depuis la recherche ou une alerte : amenée à l'écran et signalée brièvement
+  useEffect(() => {
+    if (!reveal || activeTab !== "all") return
+    const sel = `[data-row="${reveal.row}"]${reveal.day ? `[data-day="${reveal.day}"]` : ""}`
+    const cells = gridRef.current?.querySelectorAll<HTMLElement>(sel)
+    cells?.[0]?.scrollIntoView({ block: "center", inline: "nearest" })
+    cells?.forEach((c) => {
+      c.classList.remove("cell-flash")
+      void c.offsetWidth
+      c.classList.add("cell-flash")
+    })
+    setReveal(null)
+  }, [reveal, activeTab])
+  const planningConflicts = useMemo(
+    // Avant l'arrivée des congés, la réparation automatique n'est pas passée : fausses alertes
+    () => (vacationsReady ? listConflicts(schedule, weekKey, vacations, ruleConflicts) : []),
+    [schedule, weekKey, vacations, ruleConflicts, vacationsReady],
   )
 
   // Persiste les contraintes quand la semaine ou les congés changent (debounce court)
@@ -1941,6 +1993,28 @@ export function ScheduleApp({
       newSchedule = spreadVisiteAcrossWeek(newSchedule, weekKey, day, vacations)
     }
 
+    commitCellChanges(newSchedule, [{ row, day, prevCell, nextCell }], opts?.postProcess)
+    if (opts?.closeModal) {
+      setSelectedCell(null)
+      setRemplacantInput("")
+    }
+  }
+
+  /**
+   * Enregistre des cases modifiées à la main avec leurs conséquences : repos après garde de nuit
+   * (semaine suivante pour un dimanche), Cs Tessée de U, calendriers ATL Nuit et NCT.
+   * Commun à la fenêtre de la case et au glisser-déposer.
+   */
+  const commitCellChanges = (
+    editedSchedule: ScheduleData,
+    changes: CellChange[],
+    postProcess?: (s: ScheduleData) => ScheduleData,
+  ) => {
+    let newSchedule = editedSchedule
+    let nextWeekUpdate: { key: string; sched: ScheduleData } | null = null
+    let atlCal = atlNightCalendar
+    let nctCal = nctCalendar
+    for (const { row, day, prevCell, nextCell } of changes) {
     // Garde Nuit modifiée → reconstruire ½ off matin+apm du lendemain
     // (uniquement habituels + médecin(s) réellement de garde ; pas le samedi)
     // Dimanche → ½ off lundi de la semaine suivante
@@ -1958,23 +2032,7 @@ export function ScheduleApp({
               nextWeekSched,
               nightGuardDoctorsOnDay(newSchedule, "DIMANCHE"),
             )
-            const updatedFull: FullSchedule = {
-              ...fullSchedule,
-              [weekKey]: newSchedule,
-              [nextWk]: nextWeekSched,
-            }
-            setFullSchedule(updatedFull)
-            void saveScheduleToDb(weekKey, newSchedule, currentUser || "unknown", {
-              source: "ui",
-            })
-            void saveScheduleToDb(nextWk, nextWeekSched, currentUser || "unknown", {
-              source: "constraints",
-            })
-            if (opts?.closeModal) {
-              setSelectedCell(null)
-              setRemplacantInput("")
-            }
-            return
+            nextWeekUpdate = { key: nextWk, sched: nextWeekSched }
           }
         } else {
           newSchedule = syncRecoveryOffsAfterNightGuardChange(newSchedule, day)
@@ -1997,8 +2055,9 @@ export function ScheduleApp({
       const date = dateStrForWeekDay(weekKey, day)
       if (date) {
         const user = (nextCell.value || []).find((d) => isListedDoctor(d)) ?? null
-        const nextCal = withAtlNightEntry(atlNightCalendar, date, user, true)
-        if (JSON.stringify(nextCal) !== JSON.stringify(normalizeAtlNightCalendar(atlNightCalendar))) {
+        const nextCal = withAtlNightEntry(atlCal, date, user, true)
+        if (JSON.stringify(nextCal) !== JSON.stringify(normalizeAtlNightCalendar(atlCal))) {
+          atlCal = nextCal
           setAtlNightCalendar(nextCal)
           setAtlNightCalendarState(nextCal)
           void saveAtlNightCalendar(nextCal).then((res) => {
@@ -2014,8 +2073,9 @@ export function ScheduleApp({
       const date = dateStrForWeekDay(weekKey, day)
       if (date) {
         const user = (nextCell.value || []).find((d) => isListedDoctor(d)) ?? null
-        const nextCal = withNctEntry(nctCalendar, date, user)
-        if (JSON.stringify(nextCal) !== JSON.stringify(normalizeNctCalendar(nctCalendar))) {
+        const nextCal = withNctEntry(nctCal, date, user)
+        if (JSON.stringify(nextCal) !== JSON.stringify(normalizeNctCalendar(nctCal))) {
+          nctCal = nextCal
           setNctCalendar(nextCal)
           setNctCalendarState(nextCal)
           void saveNctCalendar(nextCal).then((res) => {
@@ -2025,13 +2085,97 @@ export function ScheduleApp({
       }
     }
 
-    if (opts?.postProcess) newSchedule = opts.postProcess(newSchedule)
-    void updateSchedule(newSchedule)
-    if (opts?.closeModal) {
-      setSelectedCell(null)
-      setRemplacantInput("")
     }
+
+    if (nextWeekUpdate) {
+      const { key, sched } = nextWeekUpdate
+      setFullSchedule({ ...fullSchedule, [weekKey]: newSchedule, [key]: sched })
+      void saveScheduleToDb(weekKey, newSchedule, currentUser || "unknown", { source: "ui" })
+      void saveScheduleToDb(key, sched, currentUser || "unknown", { source: "constraints" })
+      return
+    }
+    if (postProcess) newSchedule = postProcess(newSchedule)
+    void updateSchedule(newSchedule)
   }
+
+  /** Propositions « Générer » affichées : elles se réajustent autour d'une saisie manuelle. */
+  const readjustProposals = (s: ScheduleData) =>
+    countSolverProposalCells(s) > 0
+      ? applyClinicalRotationRules(s, weekKey, vacations, buildPatternStatsFromFull(fullScheduleRef.current, weekKey), {
+          previousSundayGuardDoctor,
+        })
+      : s
+
+  /** Menu contextuel : retire un médecin de la case, comme la croix de la fenêtre. */
+  const removeFromCellDirect = (row: string, day: string, doctor: string) => {
+    const prevCell = schedule[row]?.[day]
+    if (!isAdmin || !prevCell) return
+    const nextCell = removeDoctorFromCellData(prevCell, doctor, adminEditsAreValidated(currentUser) ? "validated" : "pending")
+    commitCellChanges(writeCell(schedule, { row, day }, nextCell), [{ row, day, prevCell, nextCell }])
+  }
+
+  /** Déplace (ou échange) un médecin entre deux cases, avec les règles de la saisie manuelle. */
+  const applyMove = (move: MoveRequest, force = false) => {
+    setMoving(null)
+    if (!isAdmin) return
+    if (isCellBlocked(move.to.row, move.to.day)) {
+      toast.error("Cette case est bloquée")
+      return
+    }
+    const refuse = (reason: string, canForce: boolean) =>
+      toast.error(reason, canForce ? { action: { label: "Forcer", onClick: () => applyMoveRef.current(move, true) } } : undefined)
+    const plan = planMove(schedule, weekKey, vacations, move, {
+      status: adminEditsAreValidated(currentUser) ? "validated" : "pending",
+      force,
+      previousSundayGuardDoctor,
+    })
+    if (!plan.ok) {
+      refuse(plan.reason, plan.canForce)
+      return
+    }
+    const { from, to, doctor } = move
+    const usesCalendar = [from.row, to.row].some((r) => r === ATL_NIGHT_ROW || r === "Hors site - NCT")
+    if (!usesCalendar) {
+      // Une règle automatique qui défait le déplacement est annoncée avant d'enregistrer
+      const shown = applyStructuralConstraints(plan.schedule, weekKey, vacations, { vacationsReady, previousSundayGuardDoctor })
+      if (!(shown[to.row]?.[to.day]?.value ?? []).includes(doctor)) {
+        refuse(`${doctor} serait retiré de ${to.row} par une règle automatique`, !force)
+        return
+      }
+    }
+    commitCellChanges(plan.schedule, plan.changes, readjustProposals)
+    if (plan.forcedReason) toast.warning(`Affectation forcée : ${plan.forcedReason}`)
+    const before = schedule
+    const canUndo = !usesCalendar && ![from, to].some((c) => c.row === "Garde Nuit" && c.day === "DIMANCHE")
+    toast.success(
+      plan.swappedWith ? `${doctor} et ${plan.swappedWith} échangés` : `${doctor} déplacé vers ${to.row}, ${to.day.toLowerCase()}`,
+      canUndo ? { action: { label: "Annuler", onClick: () => undoMoveRef.current(before, plan.schedule, move, weekKey) } } : undefined,
+    )
+  }
+  const applyMoveRef = React.useRef(applyMove)
+  /** Remet les cases touchées par un déplacement, si elles n'ont pas changé depuis. */
+  const undoMove = (before: ScheduleData, after: ScheduleData, move: MoveRequest, wk: string) => {
+    const same = [move.from, move.to].every(
+      (c) => JSON.stringify(schedule[c.row]?.[c.day]?.value) === JSON.stringify(after[c.row]?.[c.day]?.value),
+    )
+    if (wk !== weekKey || !same) {
+      toast.error("Le planning affiché a changé : annulation impossible")
+      return
+    }
+    const restored: ScheduleData = { ...schedule }
+    for (const row of Object.keys(after)) {
+      for (const day of DAYS) {
+        const prev = before[row]?.[day]
+        if (prev && JSON.stringify(prev) !== JSON.stringify(after[row]?.[day])) restored[row] = { ...restored[row], [day]: prev }
+      }
+    }
+    void updateSchedule(restored)
+  }
+  const undoMoveRef = React.useRef(undoMove)
+  useEffect(() => {
+    applyMoveRef.current = applyMove
+    undoMoveRef.current = undoMove
+  })
 
   /** Médecin en cours d'affectation forcée (passé au patch de la case). */
   const forcedDoctorRef = React.useRef<string | null>(null)
@@ -2213,12 +2357,7 @@ export function ScheduleApp({
       // Propositions « Générer » affichées : la saisie est prise en compte et les propositions
       // se réajustent autour d'elle (médecin déplacé reproposé ailleurs, trous comblés, une
       // tâche par jour) — les cases validées / saisies ne bougent jamais.
-      postProcess: (s) =>
-        countSolverProposalCells(s) > 0
-          ? applyClinicalRotationRules(s, weekKey, vacations, buildPatternStatsFromFull(fullScheduleRef.current, weekKey), {
-              previousSundayGuardDoctor,
-            })
-          : s,
+      postProcess: readjustProposals,
     })
     if (droppedProposals.length) {
       toast.info(`Saisie prioritaire — proposition retirée : ${droppedProposals.join(", ")}`)
@@ -2966,8 +3105,169 @@ export function ScheduleApp({
     return false
   }
 
+  // --- Grille : filtres, déplacement, mise en évidence -------------------------------------
+  const conflictRows = new Set(planningConflicts.map((c) => c.row))
+  const visibleRowKeys = globalRowKeys.filter(
+    (r) =>
+      (!gridFilter.group || rowGroupOf(r)?.id === gridFilter.group) &&
+      (!gridFilter.onlyConflicts || conflictRows.has(r)),
+  )
+
+  const showInGrid = (target: { row: string; day?: string }) => {
+    setGridFilter(EMPTY_GRID_FILTER)
+    setActiveTab("all")
+    setReveal(target)
+  }
+  const focusDoctorInGrid = (doctor: string) => {
+    setDoctorSheet(null)
+    setGridFilter({ ...EMPTY_GRID_FILTER, doctor })
+    setActiveTab("all")
+  }
+  const openDoctor = (code: string) => (isAdmin || code === doctorCode ? setDoctorSheet(code) : focusDoctorInGrid(code))
+  /** Admin : ouvre la case sur place. Praticien, ou case bloquée : la montre dans la grille. */
+  const openCell = (row: string, day: string) =>
+    isAdmin && !isCellBlocked(row, day) ? handleCellClick(row, day) : showInGrid({ row, day })
+
+  /** Pendant un déplacement : cases possibles cerclées, les autres estompées (sans re-rendu). */
+  const markDropTargets = (move: Omit<MoveRequest, "to"> | null) => {
+    const grid = gridRef.current
+    if (!grid) return
+    grid.querySelectorAll<HTMLElement>("td[data-day]").forEach((td) => {
+      delete td.dataset.over
+      if (!move) {
+        delete td.dataset.drop
+        return
+      }
+      const to = { row: td.dataset.row!, day: td.dataset.day! }
+      td.dataset.drop =
+        !isCellBlocked(to.row, to.day) && planMove(schedule, weekKey, vacations, { ...move, to }, { previousSundayGuardDoctor }).ok
+          ? "ok"
+          : "no"
+    })
+    if (move) grid.dataset.moving = ""
+    else delete grid.dataset.moving
+  }
+  const startMove = (doctor: string, row: string, day: string) => {
+    setMoving({ doctor, row, day })
+    markDropTargets({ doctor, from: { row, day } })
+  }
+  const cancelMove = () => {
+    setMoving(null)
+    markDropTargets(null)
+  }
+  const gridDragHandlers = isAdmin
+    ? {
+        onDragStart: (e: React.DragEvent) => {
+          const chip = (e.target as HTMLElement).closest<HTMLElement>("[data-doc]")
+          const td = chip?.closest<HTMLElement>("td[data-day]")
+          if (!chip || !td) return
+          const from = { row: td.dataset.row!, day: td.dataset.day! }
+          draggedDoctor.current = { doctor: chip.dataset.doc!, from }
+          e.dataTransfer.effectAllowed = "move"
+          e.dataTransfer.setData("text/plain", chip.dataset.doc!)
+          // Après la capture de l'image de glissement par le navigateur
+          setTimeout(() => draggedDoctor.current && markDropTargets(draggedDoctor.current), 0)
+        },
+        onDragOver: (e: React.DragEvent) => {
+          if (!draggedDoctor.current) return
+          const td = (e.target as HTMLElement).closest<HTMLElement>("td[data-day]")
+          gridRef.current?.querySelectorAll<HTMLElement>("td[data-over]").forEach((o) => o !== td && delete o.dataset.over)
+          if (!td) return
+          e.preventDefault()
+          td.dataset.over = ""
+        },
+        onDrop: (e: React.DragEvent) => {
+          const td = (e.target as HTMLElement).closest<HTMLElement>("td[data-day]")
+          const drag = draggedDoctor.current
+          draggedDoctor.current = null
+          markDropTargets(null)
+          if (!td || !drag) return
+          e.preventDefault()
+          const to = { row: td.dataset.row!, day: td.dataset.day! }
+          if (to.row !== drag.from.row || to.day !== drag.from.day) applyMove({ ...drag, to })
+        },
+        onDragEnd: () => {
+          draggedDoctor.current = null
+          markDropTargets(null)
+        },
+      }
+    : {}
+
+  // --- Navigation, recherche, notifications -------------------------------------------------
+  const appActions: AppAction[] = [
+    { id: "conges", label: isAdmin ? "Congés" : "Mes congés", icon: Palmtree, inSidebar: true, run: () => { setSelectedDoctorForVacations(""); setVacationsModalOpen(true) } },
+    { id: "messages", label: "Messages et demandes", icon: Mail, inSidebar: true, badge: isAdmin ? Math.max(inboxTotal, relevantPendingCount) : relevantPendingCount, run: () => { setRequestsTab("messages"); setShowRequests(true) } },
+    { id: "gardes-we", label: "Gardes de week-end", icon: CalendarCheck2, inSidebar: true, run: () => setShowGuardPicks(true) },
+    ...(isAdmin || canViewAtlNight ? [{ id: "atl", label: "Astreintes de nuit", icon: Moon, inSidebar: true, run: () => setAtlNightModalOpen(true) }] : []),
+    ...(isAdmin || canViewNct ? [{ id: "nct", label: "Calendrier NCT", icon: CalendarDays, inSidebar: true, run: () => setNctModalOpen(true) }] : []),
+    { id: "stats", label: "Statistiques", icon: BarChart3, inSidebar: true, run: openWorkloadStats },
+    ...(isAdmin
+      ? [
+          { id: "projection", label: "Projection 6 mois", icon: TrendingUp, inSidebar: true, run: () => setShowSixMonthProjection(true) },
+          { id: "pdf", label: "Exporter la semaine en PDF", icon: FileDown, inSidebar: true, run: () => void exportWeekPdf() },
+          { id: "comptes", label: "Comptes", icon: UserCog, inSidebar: true, run: () => router.push("/protected/admin/users") },
+        ]
+      : []),
+    { id: "semaine", label: "Revenir à la semaine actuelle", icon: CalendarIcon, run: goToToday },
+    { id: "theme", label: isDark ? "Mode clair" : "Mode sombre", icon: isDark ? Sun : Moon, run: () => setTheme(isDark ? "light" : "dark") },
+    { id: "aide", label: "Raccourcis clavier", icon: Info, run: () => setShortcutsOpen(true) },
+  ]
+  const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`
+  const pendingCount = isAdmin ? Math.max(inboxTotal, relevantPendingCount) : relevantPendingCount
+  const notifications: AppNotification[] = [
+    ...(isAdmin && planningConflicts.length
+      ? [{ id: "conflits", tone: "alert" as const, title: plural(planningConflicts.length, "conflit", "conflits") + ` en semaine ${currentWeekInfo.week}`, text: `${planningConflicts[0].doctor}, ${planningConflicts[0].row} : ${planningConflicts[0].reason}`, run: () => { setActiveTab("all"); setGridFilter({ ...EMPTY_GRID_FILTER, onlyConflicts: true }) } }]
+      : []),
+    ...(isAdmin && solverProposalCount
+      ? [{ id: "propositions", tone: "warn" as const, title: plural(solverProposalCount, "proposition à valider", "propositions à valider"), text: "Proposées par Générer, pas encore validées", run: () => setActiveTab("all") }]
+      : []),
+    ...(pendingCount
+      ? [{ id: "demandes", tone: "warn" as const, title: plural(pendingCount, "message ou demande en attente", "messages ou demandes en attente"), text: (isAdmin && inboxTitle) || "À lire dans Messages et demandes", run: () => { setRequestsTab("messages"); setShowRequests(true) } }]
+      : []),
+    ...(!isAdmin && myPrivateNote
+      ? [{ id: "note", tone: "info" as const, title: "Note de l'administrateur", text: myPrivateNote, run: () => setActiveTab("today") }]
+      : []),
+  ]
+
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-slate-50">
+    <div className="flex h-dvh overflow-hidden">
+      <AppSidebar tab={selectedTab} onTab={setActiveTab} actions={appActions} onSearch={() => setSearchOpen(true)} />
+    <div className="app-canvas flex min-w-0 flex-1 flex-col overflow-hidden">
+      <NavigationLayer
+        search={{ open: searchOpen, onOpenChange: setSearchOpen }}
+        help={{ open: shortcutsOpen, onOpenChange: setShortcutsOpen }}
+        currentDate={currentDate}
+        onTab={setActiveTab}
+        onDate={setCurrentDate}
+        onDoctor={openDoctor}
+        onActivity={(row) => showInGrid({ row })}
+        activities={globalRowKeys.filter((r) => r !== "Notes du jour")}
+        actions={appActions}
+        onShift={(d) => (d === 1 ? nextWeek() : prevWeek())}
+        onToday={goToToday}
+        onEscape={cancelMove}
+      />
+      {doctorSheet && (
+        <Suspense fallback={null}>
+          <DoctorSheet
+            code={doctorSheet}
+            onClose={() => setDoctorSheet(null)}
+            schedule={schedule}
+            fullSchedule={displayedFullSchedule}
+            weekKey={weekKey}
+            weekNumber={currentWeekInfo.week}
+            currentDate={currentDate}
+            vacations={vacations}
+            isAdmin={isAdmin}
+            onFocusInGrid={focusDoctorInGrid}
+            onManageVacations={(code) => {
+              setDoctorSheet(null)
+              setSelectedDoctorForVacations(code)
+              setVacationsModalOpen(true)
+            }}
+          />
+        </Suspense>
+      )}
       {/* Main Content Area — native overflow so mobile pan-x/pan-y works in Global */}
       <div
         className={cn(
@@ -2988,60 +3288,17 @@ export function ScheduleApp({
             >
               {/* Left: Branding & Role Badge */}
               <div className="flex items-center gap-2">
-                <CardiomaineMark size={30} tight className="shrink-0" />
+                <CardiomaineMark size={30} tight className="shrink-0 rounded-md bg-[#fff] md:hidden" />
                 {/*
                   Le nom reste dans l'arbre d'accessibilité sous `sm`, où il est
                   masqué visuellement : la marque seule ne l'énonce pas.
                 */}
                 <div className="sr-only sm:not-sr-only sm:flex flex-col min-w-0">
-                  <h1 className="text-sm font-black tracking-tight text-slate-900 leading-none">Cardiomaine</h1>
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mt-0.5">
-                    {isAdmin ? "Administration" : "Espace Praticien"}
-                  </span>
+                  <h1 className="text-base font-bold leading-tight tracking-tight text-slate-900">
+                    {APP_TABS.find((t) => t.id === selectedTab)?.label}
+                  </h1>
+                  <span className="text-xs text-slate-500">{isAdmin ? "Administration" : "Espace praticien"}</span>
                 </div>
-              </div>
-
-              {/* Center: Desktop 3-Tab Segmented Switcher */}
-              <div className="hidden md:flex items-center rounded-xl bg-slate-100/90 p-1 border border-slate-200/80 shadow-inner">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("today")}
-                  className={cn(
-                    "flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-bold transition-all duration-200",
-                    selectedTab === "today"
-                      ? "bg-slate-900 text-white shadow-xs"
-                      : "text-slate-600 hover:bg-white/60 hover:text-slate-900"
-                  )}
-                >
-                  <Sun className="size-3.5 text-amber-400" />
-                  <span>Aujourd&apos;hui</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("week")}
-                  className={cn(
-                    "flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-bold transition-all duration-200",
-                    selectedTab === "week"
-                      ? "bg-slate-900 text-white shadow-xs"
-                      : "text-slate-600 hover:bg-white/60 hover:text-slate-900"
-                  )}
-                >
-                  <CalendarDays className="size-3.5 text-indigo-400" />
-                  <span>Semaine</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("all")}
-                  className={cn(
-                    "flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-bold transition-all duration-200",
-                    selectedTab === "all"
-                      ? "bg-slate-900 text-white shadow-xs"
-                      : "text-slate-600 hover:bg-white/60 hover:text-slate-900"
-                  )}
-                >
-                  <LayoutGrid className="size-3.5 text-blue-400" />
-                  <span>Global</span>
-                </button>
               </div>
 
               {/* Week Navigator Pill */}
@@ -3160,9 +3417,20 @@ export function ScheduleApp({
 
               {/* Right Side Actions */}
               <div className="flex max-w-full flex-wrap items-center justify-end gap-1.5">
-                <div className="hidden xl:block">
+                <div className="hidden 2xl:block">
                   <LiveClock />
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setSearchOpen(true)}
+                  aria-label="Rechercher"
+                  className="flex h-8 items-center gap-2 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-500 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-500 lg:w-60"
+                >
+                  <Search className="size-4 shrink-0" />
+                  <span className="hidden flex-1 whitespace-nowrap text-left lg:inline">Médecin, activité, date…</span>
+                  <kbd className="hidden whitespace-nowrap text-[11px] lg:inline">Ctrl K</kbd>
+                </button>
+                <NotificationsBell items={notifications} />
 
                 {/* Non-Admin Menu & Controls */}
                 {!isAdmin && (
@@ -3586,6 +3854,65 @@ export function ScheduleApp({
               />
             )}
 
+            {(activeTab === "dashboard" || activeTab === "team" || activeTab === "month") && (
+              <Suspense fallback={<p className="py-16 text-center text-sm text-slate-500">Chargement…</p>}>
+                <div className="view-enter">
+                  {activeTab === "dashboard" && (
+                    <DashboardView
+                      key={weekKey}
+                      schedule={schedule}
+                      fullSchedule={displayedFullSchedule}
+                      weekKey={weekKey}
+                      weekNumber={currentWeekInfo.week}
+                      currentDate={currentDate}
+                      currentDayIndex={currentDayIndex}
+                      vacations={vacations}
+                      conflicts={planningConflicts}
+                      proposalCount={solverProposalCount}
+                      isAdmin={isAdmin}
+                      doctorCode={doctorCode}
+                      isCellBlocked={isCellBlocked}
+                      onOpenDoctor={openDoctor}
+                      onOpenCell={openCell}
+                      onOpenGrid={() => setActiveTab("all")}
+                      onOpenVacations={() => {
+                        setSelectedDoctorForVacations("")
+                        setVacationsModalOpen(true)
+                      }}
+                    />
+                  )}
+                  {activeTab === "team" && (
+                    <TeamView
+                      schedule={schedule}
+                      fullSchedule={displayedFullSchedule}
+                      weekKey={weekKey}
+                      currentDate={currentDate}
+                      currentDayIndex={currentDayIndex}
+                      vacations={vacations}
+                      isAdmin={isAdmin}
+                      doctorCode={doctorCode}
+                      onOpenDoctor={openDoctor}
+                    />
+                  )}
+                  {activeTab === "month" && (
+                    <MonthView
+                      fullSchedule={displayedFullSchedule}
+                      currentDate={currentDate}
+                      vacations={vacations}
+                      doctorCode={doctorCode}
+                      onSelectDate={(iso) => {
+                        setCurrentDate(new Date(`${iso}T12:00:00`))
+                        setActiveTab("today")
+                      }}
+                      onShiftMonth={(delta) =>
+                        setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + delta, 1, 12))
+                      }
+                    />
+                  )}
+                </div>
+              </Suspense>
+            )}
+
             {/* WEEK VIEW */}
             {activeTab === "week" && (
               <WeekView
@@ -3605,26 +3932,35 @@ export function ScheduleApp({
             {/* GLOBAL VIEW */}
             {activeTab === "all" && (
               <div className="flex min-h-0 flex-1 flex-col gap-1">
-                <div className="flex shrink-0 items-center justify-between gap-2 px-0.5">
-                  <h3 className="text-xs font-semibold text-slate-600 md:text-sm">
-                    Planning global · S{currentWeekInfo.week}
-                  </h3>
-                  <div className="flex items-center gap-2 text-[10px] text-slate-500 md:text-[11px]">
-                    <span className="flex items-center gap-1">
-                      <span className="h-2.5 w-2.5 rounded-sm border border-rose-300 bg-rose-100" /> Férié
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <span className="h-2.5 w-2.5 rounded-sm border border-amber-200 bg-amber-100" /> Vacances (zone B)
-                    </span>
-                  </div>
-                </div>
+                <GridToolbar
+                  filter={gridFilter}
+                  onChange={setGridFilter}
+                  conflictCount={planningConflicts.length}
+                  moving={moving?.doctor ?? null}
+                  onCancelMove={cancelMove}
+                />
 
-                <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border bg-white shadow-sm">
+                <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border bg-white shadow-sm">
                   <div
                     className="pointer-events-none absolute right-0 top-0 z-20 h-full w-6 bg-gradient-to-l from-white to-transparent md:hidden"
                     aria-hidden
                   />
+                  <GridContextMenu
+                    isAdmin={isAdmin}
+                    ownCode={doctorCode}
+                    chipsOf={(row, day) => [...new Set(getCellDisplayAssignees(schedule[row]?.[day]))]}
+                    isClosed={(row, day) => Boolean(schedule[row]?.[day]?.closed)}
+                    canUse={(row, day) => !isCellBlocked(row, day)}
+                    canMove={(row, doc) => isMovableRow(row) && isListedDoctor(doc)}
+                    onEdit={handleCellClick}
+                    onMove={startMove}
+                    onRemove={removeFromCellDirect}
+                    onFocus={focusDoctorInGrid}
+                    onOpenDoctor={openDoctor}
+                  >
                   <div
+                    ref={gridRef}
+                    {...gridDragHandlers}
                     className="planning-scroll planning-table min-h-0 flex-1 overflow-auto overscroll-contain"
                     style={{ WebkitOverflowScrolling: "touch", touchAction: "pan-x pan-y" }}
                   >
@@ -3664,10 +4000,11 @@ export function ScheduleApp({
                         </tr>
                       </thead>
                       <tbody>
-                        {globalRowKeys.map((rowKey, rowIndex) => {
+                        {visibleRowKeys.map((rowKey, rowIndex) => {
                           const rowData = schedule[rowKey] || generateWeekSchedule(weekKey)[rowKey]
                           const rowGroup = rowGroupOf(rowKey)
-                          const groupStart = groupStartingAt(globalRowKeys, rowIndex)
+                          const groupStart = groupStartingAt(visibleRowKeys, rowIndex)
+                          const groupColors = rowGroup ? rowGroupScreenColors(rowGroup, isDark) : null
 
                           if (rowKey === "Notes du jour") {
                             return (
@@ -3700,11 +4037,11 @@ export function ScheduleApp({
                                   <td
                                     colSpan={8}
                                     className="p-0"
-                                    style={{ borderTop: `3px solid ${groupStart.accent}`, backgroundColor: groupStart.label }}
+                                    style={{ borderTop: `3px solid ${groupStart.accent}`, backgroundColor: rowGroupScreenColors(groupStart, isDark).label }}
                                   >
                                     <div
                                       className="sticky left-0 inline-flex items-center gap-2 px-2 py-1 text-[10px] font-extrabold tracking-[0.12em] md:text-[11px]"
-                                      style={{ color: groupStart.accent }}
+                                      style={{ color: isDark ? `color-mix(in srgb, ${groupStart.accent} 45%, white)` : groupStart.accent }}
                                     >
                                       <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: groupStart.accent }} />
                                       {groupStart.title}
@@ -3715,11 +4052,11 @@ export function ScheduleApp({
                               <tr
                                 key={rowKey}
                                 className={`border-b last:border-0 transition-colors ${rowGroup ? "hover:brightness-[0.97]" : getRowColor(rowKey)}`}
-                                style={rowGroup ? { backgroundColor: rowGroup.tint } : undefined}
+                                style={groupColors ? { backgroundColor: groupColors.tint } : undefined}
                               >
                                 <td
                                   className="sticky left-0 z-20 bg-white p-2 font-medium text-slate-700 border-r-2 border-slate-300 text-[11px] truncate max-w-[140px] shadow-[4px_0_8px_-2px_rgba(0,0,0,0.15)] min-w-[120px] text-[10px] md:text-xs"
-                                  style={rowGroup ? { backgroundColor: rowGroup.label, boxShadow: `inset 4px 0 0 ${rowGroup.accent}, 4px 0 8px -2px rgba(0,0,0,0.15)` } : undefined}
+                                  style={rowGroup && groupColors ? { backgroundColor: groupColors.label, boxShadow: `inset 4px 0 0 ${rowGroup.accent}, 4px 0 8px -2px rgba(0,0,0,0.15)` } : undefined}
                                 >
                                   <span className="mr-1 inline-block w-4 text-center">
                                     {/* @ts-ignore */}
@@ -3760,6 +4097,8 @@ export function ScheduleApp({
                                   return (
                                     <td
                                       key={`${rowKey}-${day}`}
+                                      data-row={rowKey}
+                                      data-day={day}
                                       className={cn(
                                         "border border-gray-300 p-1 min-h-[60px] h-auto relative group min-w-[85px] text-[11px] align-middle transition-all duration-150",
                                         cellBlocked
@@ -3784,6 +4123,11 @@ export function ScheduleApp({
                                           "bg-orange-50/60",
                                       )}
                                       onClick={() => {
+                                        if (moving) {
+                                          markDropTargets(null)
+                                          applyMove({ doctor: moving.doctor, from: { row: moving.row, day: moving.day }, to: { row: rowKey, day } })
+                                          return
+                                        }
                                         if (!cellBlocked && !isRestrictedHoliday) {
                                           handleCellClick(rowKey, day)
                                         }
@@ -3861,14 +4205,16 @@ export function ScheduleApp({
                                             return (
                                               <Badge
                                                 key={doc}
-                                                className={`
+                                                data-doc={doc}
+                                                draggable={isAdmin && listed && isMovableRow(rowKey)}
+                                                className={`grid-chip ${gridFilter.doctor && gridFilter.doctor !== doc ? "opacity-20" : ""} ${gridFilter.doctor === doc ? "ring-2 ring-blue-500 ring-offset-1" : ""}
                                                   ${
                                                     conflict.hasConflict
                                                       ? "bg-red-500 ring-2 ring-red-300"
                                                       : listed
                                                         ? DOCTOR_COLORS[doc] || "bg-slate-500"
                                                         : "bg-amber-600"
-                                                  } text-white border-none px-1 py-0 text-[9px] h-5 max-w-[96px] truncate justify-center
+                                                  } text-white border-none px-1.5 py-0 text-[10px] h-5 max-w-[96px] truncate justify-center
                                                   ${isChangeRequestPending && cellData.request?.requester === doc ? "ring-2 ring-orange-400" : ""}
                                                   ${isSolverProposal && !conflict.hasConflict ? "ring-1 ring-violet-300/80 border border-dashed border-white/50" : ""}
                                                 `}
@@ -3902,62 +4248,24 @@ export function ScheduleApp({
                         })}
                       </tbody>
                     </table>
+                    {visibleRowKeys.length === 0 && (
+                      <p className="p-8 text-center text-sm text-slate-600">
+                        {gridFilter.onlyConflicts ? "Aucun conflit avec ces filtres." : "Aucune ligne avec ces filtres."}
+                      </p>
+                    )}
                   </div>
+                  </GridContextMenu>
                 </div>
               </div>
             )}
           </div>
       </div>
 
-      {/* Bottom Navigation */}
-      <nav className="safe-area-pb relative z-[95] shrink-0 border-t border-slate-200/80 bg-white/95 p-2 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur-md">
-        <div className="mx-auto grid max-w-md grid-cols-3 items-stretch gap-1.5">
-          <Button
-            variant="ghost"
-            className={cn(
-              "flex h-auto min-h-12 w-full flex-col items-center gap-1 rounded-xl px-2 py-1.5 transition-all duration-200",
-              selectedTab === "today"
-                ? "bg-slate-900 text-white shadow-md shadow-slate-900/20 scale-[1.02]"
-                : "text-slate-500 hover:bg-slate-100 hover:text-slate-900",
-            )}
-            onClick={() => setActiveTab("today")}
-          >
-            <Sun className={cn("size-5 transition-transform", selectedTab === "today" ? "text-amber-400 scale-110" : "")} />
-            <span className="text-[10px] font-extrabold tracking-tight">Aujourd&apos;hui</span>
-          </Button>
-          <Button
-            variant="ghost"
-            className={cn(
-              "flex h-auto min-h-12 w-full flex-col items-center gap-1 rounded-xl px-2 py-1.5 transition-all duration-200",
-              selectedTab === "week"
-                ? "bg-slate-900 text-white shadow-md shadow-slate-900/20 scale-[1.02]"
-                : "text-slate-500 hover:bg-slate-100 hover:text-slate-900",
-            )}
-            onClick={() => setActiveTab("week")}
-          >
-            <CalendarDays className={cn("size-5 transition-transform", selectedTab === "week" ? "text-indigo-400 scale-110" : "")} />
-            <span className="text-[10px] font-extrabold tracking-tight">Semaine</span>
-          </Button>
-          <Button
-            variant="ghost"
-            className={cn(
-              "flex h-auto min-h-12 w-full flex-col items-center gap-1 rounded-xl px-2 py-1.5 transition-all duration-200",
-              selectedTab === "all"
-                ? "bg-slate-900 text-white shadow-md shadow-slate-900/20 scale-[1.02]"
-                : "text-slate-500 hover:bg-slate-100 hover:text-slate-900",
-            )}
-            data-testid="nav-global"
-            onClick={() => setActiveTab("all")}
-          >
-            <LayoutGrid className={cn("size-5 transition-transform", selectedTab === "all" ? "text-blue-400 scale-110" : "")} />
-            <span className="text-[10px] font-extrabold tracking-tight">Global</span>
-          </Button>
-        </div>
-      </nav>
+      <MobileNav tab={selectedTab} onTab={setActiveTab} />
 
       {/* Doctor Selection Modal (Bottom Sheet style) */}
       {selectedCell && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-sm animate-in fade-in">
+        <div data-app-modal className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-sm animate-in fade-in">
           <div className="w-full max-w-md rounded-t-2xl bg-white p-4 shadow-2xl animate-in slide-in-from-bottom">
             <div className="mb-4 flex items-center justify-between">
               <div>
@@ -4024,43 +4332,10 @@ export function ScheduleApp({
                             // Retirer toutes les occurrences (doublon → une action)
                             if (!selectedCell) return
                             const cell = schedule[selectedCell.row]?.[selectedCell.day]
-                            const current = cell?.value || []
-                            const newValues = current.filter((d) => d !== doc)
-                            const newStatus =
-                              adminEditsAreValidated(currentUser) ? "validated" : "pending"
-                            // Médecin de Garde Matin retiré de sa Cs PSS (4) : noté pour que la règle
-                            // ne le remette pas (cette Cs PSS n'est pas obligatoire)
-                            const declinedCs = Boolean(cell?.patientCounts?.[doc])
-                            const counts = Object.fromEntries(
-                              Object.entries(cell?.patientCounts ?? {}).filter(([d]) => d !== doc),
+                            if (!cell) return
+                            patchSelectedCell((c) =>
+                              removeDoctorFromCellData(c, doc, adminEditsAreValidated(currentUser) ? "validated" : "pending"),
                             )
-                            patchSelectedCell((c) => ({
-                              ...c,
-                              value: newValues,
-                              ...(declinedCs
-                                ? { csPssDeclined: doc, patientCounts: Object.keys(counts).length ? counts : undefined }
-                                : {}),
-                              // retiré par l'admin : n'est plus une affectation forcée
-                              forced: c.forced?.filter((d) => d !== doc).length ? c.forced.filter((d) => d !== doc) : undefined,
-                              // Val / Véro retirée à la main : son planning fixe ne la remet plus ici
-                              ...(doc === "Val" || doc === "Véro"
-                                ? { nurseRemoved: [...new Set([...(c.nurseRemoved ?? []), doc])] }
-                                : {}),
-                              remplacant:
-                                c.remplacant && doc === c.remplacant ? undefined : c.remplacant,
-                              type:
-                                newValues.length > 0 ||
-                                (c.remplacant && doc !== c.remplacant)
-                                  ? "doctor"
-                                  : "empty",
-                              // Case vidée à la main : aucune règle (planning fixe de Val, rotation…)
-                              // ne la re-remplit — la personne peut être réaffectée ailleurs
-                              manuallyCleared:
-                                newValues.length === 0 && !(c.remplacant && doc !== c.remplacant)
-                                  ? true
-                                  : c.manuallyCleared,
-                              status: newStatus,
-                            }))
                           }}
                           className="ml-1 hover:bg-black/20 rounded-full p-0.5"
                         >
@@ -4381,7 +4656,7 @@ export function ScheduleApp({
 
       {/* Modale demande de changement (médecin) */}
       {requestModal.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+        <div data-app-modal className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
           <div className="bg-white p-6 rounded-xl max-w-md w-full shadow-2xl">
             <h3 className="text-lg font-bold mb-2">Demander un changement</h3>
             {requestModal.row && requestModal.day ? (
@@ -4484,7 +4759,7 @@ export function ScheduleApp({
       )}
 
       {privateNoteModal.open && (
-        <div className="fixed inset-0 z-[170] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+        <div data-app-modal className="fixed inset-0 z-[170] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
           <div className="bg-white p-6 rounded-xl max-w-md w-full shadow-2xl">
             <h3 className="text-lg font-bold mb-1">Note privée</h3>
             <p className="text-sm text-gray-600 mb-4">
@@ -4529,7 +4804,7 @@ export function ScheduleApp({
 
       {/* Panneau historique (admin) */}
       {showHistory && (
-        <div
+        <div data-app-modal
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
           onClick={() => setShowHistory(false)}
         >
@@ -4592,7 +4867,7 @@ export function ScheduleApp({
 
       {/* Panneau des demandes (semaine courante) */}
       {showRequests && (
-        <div
+        <div data-app-modal
           className="fixed inset-0 z-[160] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
           onClick={() => setShowRequests(false)}
         >
@@ -5216,5 +5491,37 @@ export function ScheduleApp({
         />
       </Suspense>
     </div>
+    </div>
+  )
+}
+
+/** Recherche, aide et raccourcis : isolés pour ne pas compliquer l'arbre principal. */
+function NavigationLayer({
+  search,
+  help,
+  onShift,
+  onToday,
+  onEscape,
+  ...palette
+}: {
+  search: { open: boolean; onOpenChange: (o: boolean) => void }
+  help: { open: boolean; onOpenChange: (o: boolean) => void }
+  onShift: (delta: -1 | 1) => void
+  onToday: () => void
+  onEscape: () => void
+} & Omit<React.ComponentProps<typeof CommandPalette>, "open" | "onOpenChange">) {
+  useAppShortcuts({
+    onSearch: () => search.onOpenChange(true),
+    onHelp: () => help.onOpenChange(true),
+    onTab: palette.onTab,
+    onShift,
+    onToday,
+    onEscape,
+  })
+  return (
+    <>
+      <CommandPalette {...search} {...palette} />
+      <ShortcutsDialog {...help} />
+    </>
   )
 }

@@ -38,6 +38,18 @@ export const ROW_GROUPS: Record<RowGroupId, RowGroup> = {
   absences: { id: "absences", title: "CONGRÈS · CONGÉS", accent: "#78716C", tint: "#F6F5F4", label: "#E8E5E3" },
 }
 
+/**
+ * Fonds de la grille à l'écran : la teinte du groupe en mode clair, la surface sombre légèrement
+ * teintée en mode sombre. Le PDF garde `tint` / `label`.
+ */
+export function rowGroupScreenColors(g: RowGroup, dark: boolean): { tint: string; label: string } {
+  if (!dark) return { tint: g.tint, label: g.label }
+  return {
+    tint: `color-mix(in srgb, ${g.accent} 9%, #0f1f3a)`,
+    label: `color-mix(in srgb, ${g.accent} 24%, #0f1f3a)`,
+  }
+}
+
 /** Groupe d'une ligne, ou null (ex. « Notes du jour »). */
 export function rowGroupOf(rowKey: string): RowGroup | null {
   if (rowKey.startsWith("Astreintes ATL")) return ROW_GROUPS.astreintes
