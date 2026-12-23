@@ -252,3 +252,230 @@
     stroke-dashoffset: 0;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Habillage premium : bleu nuit, bleu électrique, turquoise, gris perle */
+/* ------------------------------------------------------------------ */
+:root {
+  --night: #0a1a35;
+  --night-soft: #12305c;
+  --surface: #ffffff;
+  --surface-edge: #dde5ef;
+  --surface-shadow: 0 1px 1px rgb(15 42 71 / 0.05), 0 10px 24px -14px rgb(15 42 71 / 0.28);
+  --surface-shadow-lift: 0 2px 2px rgb(15 42 71 / 0.05), 0 22px 36px -18px rgb(15 42 71 / 0.4);
+  --sheen: rgb(255 255 255 / 0.9);
+}
+
+.app-canvas {
+  background:
+    radial-gradient(70rem 32rem at 88% -12%, rgb(45 212 191 / 0.13), transparent 62%),
+    radial-gradient(60rem 34rem at 8% -14%, rgb(37 99 235 / 0.12), transparent 62%),
+    #f6f8fb;
+}
+
+.app-sidebar {
+  background: linear-gradient(178deg, var(--night-soft), var(--night) 42%);
+  color: #c3d3ea;
+}
+
+.nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 2.25rem;
+  padding: 0.35rem 0.65rem;
+  border-radius: 0.6rem;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s, transform 0.15s;
+}
+.nav-item:hover { background: rgb(255 255 255 / 0.08); color: #fff; }
+.nav-item:active { transform: scale(0.97); }
+.nav-item:focus-visible { outline: 2px solid #2dd4bf; outline-offset: 1px; }
+.nav-item-active, .nav-item-active:hover {
+  color: #fff;
+  font-weight: 650;
+  background: linear-gradient(180deg, #3b7bf0, #1f5fdc);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 8px 16px -8px rgb(0 0 0 / 0.7);
+}
+
+.surface-panel, .depth-card {
+  background: var(--surface);
+  border: 1px solid var(--surface-edge);
+  box-shadow: var(--surface-shadow);
+}
+.glass-panel {
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  backdrop-filter: blur(18px) saturate(1.4);
+}
+.sheet-hero {
+  background: radial-gradient(26rem 14rem at 100% 0%, rgb(45 212 191 / 0.4), transparent 65%), linear-gradient(150deg, #1c4f9c, var(--night) 75%);
+}
+.doctor-orb {
+  background-image: radial-gradient(circle at 32% 24%, rgb(255 255 255 / 0.5), transparent 46%), radial-gradient(circle at 70% 88%, rgb(0 0 0 / 0.3), transparent 60%);
+  box-shadow: 0 4px 9px -4px rgb(0 0 0 / 0.5);
+}
+
+/* Cartes en relief : inclinaison pilotée par TiltCard */
+.depth-scene { perspective: 1100px; }
+.depth-card {
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.2s ease-out, box-shadow 0.2s;
+}
+.depth-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(15rem circle at var(--mx, 50%) var(--my, 0%), rgb(59 130 246 / 0.13), transparent 70%);
+  transition: opacity 0.2s;
+}
+button.depth-card { cursor: pointer; }
+button.depth-card:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+@media (hover: hover) {
+  .depth-card:hover { box-shadow: var(--surface-shadow-lift); }
+  .depth-card:hover::after { opacity: 1; }
+}
+
+/* Grille : pastilles en relief, déplacement à la souris */
+.grid-chip { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 1px 2px rgb(15 42 71 / 0.35); }
+.grid-chip[draggable="true"] { cursor: grab; transition: transform 0.12s; }
+.grid-chip[draggable="true"]:hover { transform: translateY(-1px) scale(1.06); }
+.planning-table[data-moving] td[data-drop="no"] { opacity: 0.32; }
+.planning-table[data-moving] td[data-drop="ok"] { box-shadow: inset 0 0 0 1.5px rgb(13 148 136 / 0.65); }
+.planning-table[data-moving] td[data-over] { box-shadow: inset 0 0 0 3px #2563eb; }
+@keyframes cell-flash { 0%, 60% { box-shadow: inset 0 0 0 3px #2563eb; } 100% { box-shadow: inset 0 0 0 3px transparent; } }
+.cell-flash { animation: cell-flash 1.8s ease-out; }
+
+.view-enter { animation: view-enter 0.22s ease-out; }
+@keyframes view-enter { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .depth-card, .grid-chip[draggable="true"]:hover { transform: none; transition: none; }
+  .view-enter { animation: none; }
+}
+
+/* ------------------------------------------------------------------ */
+/* Mode sombre. L'application utilise les teintes Tailwind en dur       */
+/* (bg-white, text-slate-900…) : on inverse ici les gris, les fonds     */
+/* pastel et les textes foncés plutôt que de doubler chaque classe.     */
+/* ------------------------------------------------------------------ */
+.dark {
+  color-scheme: dark;
+  --background: #0a1730;
+  --foreground: #e8eff9;
+  --card: #0f1f3a;
+  --card-foreground: #e8eff9;
+  --popover: #122647;
+  --popover-foreground: #e8eff9;
+  --primary: #3b82f6;
+  --primary-foreground: #ffffff;
+  --secondary: #1a3158;
+  --muted: #1a3158;
+  --muted-foreground: #a3b5d0;
+  --accent: #1d3763;
+  --accent-foreground: #ffffff;
+  --border: #26416e;
+  --input: #2d4a7a;
+
+  --surface: #0f1f3a;
+  --surface-edge: #223c67;
+  --surface-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 14px 28px -16px rgb(0 0 0 / 0.8);
+  --surface-shadow-lift: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 26px 40px -18px rgb(0 0 0 / 0.9);
+
+  --color-slate-50: #132646;
+  --color-slate-100: #1a3158;
+  --color-slate-200: #26416e;
+  --color-slate-300: #35527f;
+  --color-slate-400: #7f95b6;
+  --color-slate-500: #9db0cc;
+  --color-slate-600: #b7c7de;
+  --color-slate-700: #cfdbec;
+  --color-slate-800: #e0e9f5;
+  --color-slate-900: #f1f6fc;
+  --color-gray-50: #132646;
+  --color-gray-100: #1a3158;
+  --color-gray-200: #26416e;
+  --color-gray-300: #2b4675;
+  --color-gray-600: #b7c7de;
+  --color-gray-700: #cfdbec;
+  --color-gray-800: #e0e9f5;
+  --color-gray-900: #f1f6fc;
+
+  --color-blue-50: #14305f;
+  --color-blue-100: #1a3c77;
+  --color-blue-200: #25509a;
+  --color-indigo-50: #202c63;
+  --color-indigo-100: #293878;
+  --color-indigo-300: #4c5fb0;
+  --color-violet-50: #2b2660;
+  --color-violet-100: #352f74;
+  --color-emerald-50: #0c3a3c;
+  --color-emerald-100: #0f4a49;
+  --color-emerald-200: #176360;
+  --color-emerald-300: #1f7d74;
+  --color-amber-50: #262b3a;
+  --color-amber-100: #3d3728;
+  --color-amber-200: #665223;
+  --color-yellow-50: #37301f;
+  --color-yellow-100: #463a1f;
+  --color-yellow-200: #665223;
+  --color-yellow-300: #846a2a;
+  --color-orange-50: #3b2a22;
+  --color-orange-100: #4a3324;
+  --color-orange-200: #6b4729;
+  --color-rose-50: #3d1f34;
+  --color-rose-100: #502539;
+  --color-rose-200: #6f3049;
+  --color-rose-300: #8c3d58;
+  --color-red-50: #41202f;
+  --color-red-100: #552637;
+  --color-red-200: #783246;
+  --color-sky-50: #0f3554;
+  --color-sky-100: #144367;
+  --color-stone-300: #3b475c;
+
+  --ink: #f1f6fc;
+  --pulse: #ff7885;
+  --oncall-soft: #4b2033;
+  --oncall-ink: #ffc9cf;
+  --oncall-edge: #8c3d58;
+  --oncall-tint: #2f1c34;
+  --absent-ink: #b7c7de;
+  --p-jour-soft: #1b2f52; --p-jour-ink: #cfdbec;
+  --p-matin-soft: #15376a; --p-matin-ink: #bcdcff;
+  --p-apm-soft: #46371d; --p-apm-ink: #ffdf9f;
+  --p-nuit-soft: #2d2965; --p-nuit-ink: #d2ccff;
+}
+.dark .app-canvas {
+  background:
+    radial-gradient(70rem 32rem at 88% -12%, rgb(45 212 191 / 0.1), transparent 62%),
+    radial-gradient(60rem 34rem at 8% -14%, rgb(59 130 246 / 0.16), transparent 62%),
+    #0a1730;
+}
+.dark .app-sidebar { --night: #071226; --night-soft: #0f2648; }
+
+.dark .bg-white { background-color: var(--surface); }
+.dark .bg-white\/95, .dark .bg-white\/90, .dark .bg-white\/80 { background-color: color-mix(in srgb, var(--surface) 94%, transparent); }
+.dark .hover\:bg-white:hover { background-color: #1d3763; }
+.dark .from-white { --tw-gradient-from: var(--surface); }
+.dark .bg-slate-300\/80, .dark .hover\:bg-slate-300:hover { background-color: #1c3054; }
+/* Boutons « encre » (fond ardoise, texte blanc) : bleu, l'ardoise inversée serait claire */
+.dark .bg-slate-900, .dark .bg-slate-800, .dark .bg-slate-700 { background-color: #2563eb; }
+.dark .hover\:bg-slate-800:hover, .dark .hover\:bg-slate-900:hover, .dark .hover\:bg-slate-700:hover { background-color: #1d4ed8; }
+/* Pastilles à texte blanc posées sur un gris moyen */
+.dark .bg-slate-500.text-white { background-color: #56698a; }
+
+.dark :is(.text-blue-600, .text-blue-700, .text-blue-800, .text-blue-900) { color: #8fbcff; }
+.dark :is(.text-indigo-600, .text-indigo-700, .text-indigo-800, .text-indigo-900) { color: #b0bcff; }
+.dark :is(.\!text-indigo-700, .\!text-indigo-800) { color: #b0bcff !important; }
+.dark :is(.text-violet-600, .text-violet-700, .text-violet-800, .text-violet-900, .text-purple-700, .text-purple-800) { color: #c9bdff; }
+.dark :is(.text-emerald-600, .text-emerald-700, .text-emerald-800, .text-emerald-900, .text-green-600, .text-green-700, .text-green-800, .text-teal-600, .text-teal-700, .text-teal-800) { color: #6fe3cf; }
+.dark :is(.\!text-emerald-700, .\!text-emerald-800) { color: #6fe3cf !important; }
+.dark :is(.text-amber-600, .text-amber-700, .text-amber-800, .text-amber-900, .text-yellow-700, .text-yellow-800, .text-yellow-900, .text-orange-600, .text-orange-700, .text-orange-800, .text-orange-900) { color: #ffd07a; }
+.dark :is(.text-red-600, .text-red-700, .text-red-800, .text-red-900, .text-rose-600, .text-rose-700, .text-rose-800, .text-rose-900) { color: #ff9aa5; }
+.dark :is(.text-sky-600, .text-sky-700, .text-sky-800, .text-sky-900) { color: #86d2ff; }

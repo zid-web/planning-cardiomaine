@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server"
 import { isListedDoctor } from "@/lib/doctor-code"
 import { mondayOfIsoWeekKey } from "@/lib/fixed-assignments"
+import { ASTREINTE_ROWS, GARDE_ROWS } from "@/lib/equity-tracking-rows"
 import type { ScheduleData } from "@/lib/types"
 
 export type EquityCounts = {
@@ -14,12 +15,7 @@ export type EquityCounts = {
 export const EQUITY_ROLLING_MONTHS = 6
 
 /** Lignes planning UI → buckets d’équité (doit rester aligné avec le solveur). */
-export const ASTREINTE_ROWS = new Set([
-  "Astreintes ATL Matin",
-  "Astreintes ATL Midi",
-  "Astreintes ATL Nuit",
-])
-export const GARDE_ROWS = new Set(["Garde Matin", "Garde Midi", "Garde Nuit"])
+export { ASTREINTE_ROWS, GARDE_ROWS }
 export const NCT_ROWS = new Set(["Hors site - NCT"])
 /** Rythmo (Groupe 2 : A, U, P) — une seule ligne, matin uniquement. */
 export const RYTHMO_ROWS = new Set(["Matin - Rythmo"])
