@@ -94,3 +94,17 @@ function main() {
 }
 
 main()
+
+// S de garde le mercredi midi : son ETT pédiatrique n'est pas reproposée (24/12/2026 : elle
+// revenait à chaque ajout dans la semaine 52, puis disparaissait à la modification suivante)
+{
+  const wk = "2026-W52"
+  const cell = (value: string[]) => ({ value, type: value.length ? "doctor" : "empty", status: "validated" }) as never
+  const base = generateWeekSchedule(wk, [])
+  for (const row of ["Garde Midi", "Garde Nuit"]) base[row] = { ...base[row], MERCREDI: cell(["S"]) }
+  base["Garde Matin"] = { ...base["Garde Matin"], MERCREDI: cell(["S", "I"]) }
+  base["Apm - ETT salle 1"] = { ...base["Apm - ETT salle 1"], MERCREDI: cell([]) }
+  const out = applyClinicalRotationRules(base, wk, [])
+  assert.ok(!(out["Apm - ETT salle 1"].MERCREDI.value as string[]).includes("S"), "S de garde : pas d'ETT ped proposée")
+  console.log("✅ S de garde : ETT ped non reproposée")
+}
