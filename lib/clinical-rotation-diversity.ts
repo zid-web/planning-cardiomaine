@@ -23,6 +23,7 @@
  * saisie existante ».
  */
 import { DAYS } from "@/lib/constants"
+import { applySGardePriorityOverEttPed } from "@/lib/garde-matin-rules"
 import { applyClinicalPriorityRules, ensureDailyTaskForEachDoctor } from "@/lib/clinical-priority"
 import { doctorsOnStress } from "@/lib/stress-weekly"
 import type { PatternStats } from "@/lib/pattern-replay"
@@ -196,5 +197,7 @@ export function applyClinicalRotationRules(
   })
   // Chaque médecin présent : au moins une tâche par jour (consigne 17/12/2026)
   next = ensureDailyTaskForEachDoctor(next, weekKey, vacations, stats, ctx)
-  return next
+  // S de garde le mercredi midi : pas d'ETT pédiatrique, même en proposition. Sans cela elle
+  // revenait à chaque réajustement, puis l'affichage la retirait.
+  return applySGardePriorityOverEttPed(next)
 }
