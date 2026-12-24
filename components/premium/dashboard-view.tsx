@@ -3,7 +3,7 @@
 import { lazy, Suspense, useMemo, useState } from "react"
 import { AlertTriangle, CheckCircle2, ChevronRight, Moon, Palmtree, Sparkles } from "lucide-react"
 import { DAYS, DOCTOR_METADATA } from "@/lib/constants"
-import { formatPersonLabel, getCellDisplayAssignees } from "@/lib/doctor-code"
+import { byDoctorCode, formatPersonLabel, getCellDisplayAssignees } from "@/lib/doctor-code"
 import { doctorHex } from "@/lib/doctor-colors"
 import { dateStrForWeekDay } from "@/lib/fixed-assignments"
 import {
@@ -99,7 +99,7 @@ export function DashboardView(p: Props) {
   const absences = useMemo(() => {
     const from = dateStrForWeekDay(weekKey, "LUNDI") ?? ""
     const to = addDaysIso(from, 6)
-    return vacations.filter((v) => v.start_date <= to && v.end_date >= from).sort((a, b) => a.start_date.localeCompare(b.start_date))
+    return vacations.filter((v) => v.start_date <= to && v.end_date >= from).sort((a, b) => byDoctorCode(a.doctor_id, b.doctor_id) || a.start_date.localeCompare(b.start_date))
   }, [vacations, weekKey])
 
   const rooms = useMemo<RoomState[]>(

@@ -1,6 +1,7 @@
 import type { CellData, DoctorVacation, ScheduleData } from './types'
 import { DAYS } from './constants'
 import { dateStrForWeekDay } from './fixed-assignments'
+import { byDoctorCode } from './doctor-code'
 import { isDoctorUnavailable } from './assignment-validation'
 import { parseISO, isBefore, isAfter } from 'date-fns'
 
@@ -56,13 +57,6 @@ export function mergeVacancesIntoConges(schedule: ScheduleData): ScheduleData {
   return next
 }
 
-function sameDoctorLists(a: string[] | undefined, b: string[] | undefined): boolean {
-  const left = [...(a || [])].filter(Boolean).sort()
-  const right = [...(b || [])].filter(Boolean).sort()
-  if (left.length !== right.length) return false
-  return left.every((doc, i) => doc === right[i])
-}
-
 /**
  * Remplir automatiquement la ligne "Congés" avec les initiales des médecins en vacances.
  * Source de vérité = `doctor_vacations` : chaque jour est **reconstruit** (ajout ET retrait)
@@ -104,10 +98,13 @@ export function populateCongesRowFromVacations(
       }
     }
 
+    // Ordre alphabétique (demande du 24/12/2026)
+    doctorsOnVacationThisDay.sort(byDoctorCode)
+
     const cell = next[LEAVE_ROW_KEY][dayName] ?? emptyCell()
     const currentValue = cell.value || []
     // Remplace (pas merge) : raccourcir / supprimer un congé retire l’initiale
-    if (sameDoctorLists(currentValue, doctorsOnVacationThisDay)) continue
+    if (currentValue.join('|') === doctorsOnVacationThisDay.join('|')) continue
 
     changed = true
     next[LEAVE_ROW_KEY][dayName] = {

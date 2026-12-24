@@ -1093,8 +1093,10 @@ export function schedulesDiffer(a: ScheduleData | undefined, b: ScheduleData | u
     for (const day of DAYS) {
       const ca = a[rowKey]?.[day]
       const cb = b[rowKey]?.[day]
-      const va = (ca?.value || []).join("|")
-      const vb = (cb?.value || []).join("|")
+      // Congés : seul l'ordre d'affichage peut changer, inutile de réenregistrer la semaine
+      const list = (v: string[] | undefined) => (rowKey === "Congés" ? [...(v || [])].sort() : v || []).join("|")
+      const va = list(ca?.value)
+      const vb = list(cb?.value)
       if (va !== vb) return true
       if ((ca?.status || "validated") !== (cb?.status || "validated")) return true
     }

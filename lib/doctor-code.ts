@@ -19,6 +19,9 @@ export function formatPersonLabel(code: string | null | undefined): string {
   return `Dr. ${trimmed}`
 }
 
+/** Ordre alphabétique des codes (A, B, … V, Val, Véro, W, Z). */
+export const byDoctorCode = (a: string, b: string): number => a.localeCompare(b, "fr", { sensitivity: "base" })
+
 /** Initiale / code présent dans la liste officielle des médecins. */
 export function isListedDoctor(code: string): boolean {
   return DOCTORS.includes(code)
