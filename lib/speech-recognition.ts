@@ -3,6 +3,8 @@
  * Chrome / Edge recommandés ; HTTPS (ou localhost) requis.
  */
 
+import { pickTranscript } from "@/lib/dictation"
+
 export type SpeechErrorCode =
   | "not-allowed"
   | "no-speech"
@@ -106,7 +108,8 @@ export type SpeechRecognitionResultEventLike = {
   resultIndex: number
   results: ArrayLike<{
     isFinal: boolean
-    0: { transcript: string }
+    length?: number
+    [alternative: number]: { transcript: string }
   }>
 }
 
@@ -120,7 +123,7 @@ export function createFrSpeechRecognition(opts?: {
   recognition.continuous = opts?.continuous !== false
   recognition.interimResults = true
   if (typeof recognition.maxAlternatives === "number") {
-    recognition.maxAlternatives = 1
+    recognition.maxAlternatives = 5
   }
   return recognition
 }
@@ -133,7 +136,9 @@ export function collectSpeechTranscript(
   let finalText = previousFinal
   let interim = ""
   for (let i = event.resultIndex; i < event.results.length; i++) {
-    const part = event.results[i][0]?.transcript || ""
+    const result = event.results[i]
+    const alternatives = Array.from({ length: Math.max(1, result.length ?? 1) }, (_, n) => result[n]?.transcript || "")
+    const part = result.isFinal ? pickTranscript(alternatives) : alternatives[0]
     if (event.results[i].isFinal) {
       finalText = `${finalText}${part} `.replace(/\s+/g, " ")
     } else {
