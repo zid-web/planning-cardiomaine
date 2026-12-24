@@ -9,6 +9,7 @@ import { applyParsedCommandToSchedule, dayNameFromIsoDate, resolveRowKey } from 
 import { applyStructuralConstraints } from "@/lib/apply-structural-constraints"
 import { finalizeImportedCells } from "@/lib/voice-import-apply"
 import { weekKeyFromIsoDate } from "@/lib/nct-command"
+import { activityRows } from "@/lib/voice-activity"
 
 export type ServerVoiceCommand = {
   command_type?: string
@@ -20,6 +21,8 @@ export type ServerVoiceCommand = {
   doctor_in?: string | null
   doctor_out?: string | null
   confidence?: string
+  /** Voir `reconcileActivities` : faux = créneau supposé par l'interprète. */
+  slot_stated?: boolean
 }
 
 export type VoiceCommandsOutcome = {
@@ -55,6 +58,29 @@ function withoutDoctor(schedule: ScheduleData, row: string, day: string, doctor?
   const value = doctor ? cell.value.filter((d) => d !== doctor) : []
   if (value.length === cell.value.length) return schedule
   return { ...schedule, [row]: { ...schedule[row], [day]: { ...cell, value, type: value.length ? "doctor" : "empty" } } }
+}
+
+const NOT_AN_ASSIGNMENT = new Set(["Congés", "Congrès", "Notes du jour", "1/2 journée off Matin", "1/2 journée off Après-midi"])
+
+/** Lignes où le médecin est réellement affecté ce jour-là. */
+function rowsWithDoctor(schedule: ScheduleData, day: string, doctor: string): string[] {
+  return Object.keys(schedule).filter((row) => !NOT_AN_ASSIGNMENT.has(row) && schedule[row]?.[day]?.value?.includes(doctor))
+}
+
+/** Cases visées par un retrait : celles de l'activité dite, ou l'unique case du médecin si aucune n'est dite. */
+function removalRows(schedule: ScheduleData, cmd: ServerVoiceCommand, day: string): string[] {
+  const doctor = cmd.doctor_out
+  const slot = String(cmd.slot || "")
+  if (!cmd.activity) {
+    const where = doctor ? rowsWithDoctor(schedule, day, doctor) : []
+    return where.length === 1 ? where : []
+  }
+  const bySlot = activityRows(cmd.activity, slot)
+  const all = activityRows(cmd.activity)
+  // Créneau supposé : on prend les cases où le médecin se trouve vraiment
+  const rows = cmd.slot_stated === false && (doctor || all.length === 1) ? all : bySlot
+  if (doctor) return rows.filter((row) => schedule[row]?.[day]?.value?.includes(doctor))
+  return rows
 }
 
 export function applyServerVoiceCommands(
@@ -143,13 +169,20 @@ export function applyServerVoiceCommands(
 
     if (type === "removal") {
       const before = weekOf(wk)
-      const after = row ? withoutDoctor(before, row, day, cmd.doctor_out) : before
-      if (!row || after === before) {
-        out.warnings.push(`Retrait de ${cmd.doctor_out || "la case"} ${day.toLowerCase()} ${cmd.date} : rien à retirer${row ? ` sur ${row}` : ""}.`)
+      const rows = removalRows(before, cmd, day)
+      let after = before
+      for (const r of rows) after = withoutDoctor(after, r, day, cmd.doctor_out)
+      if (after === before) {
+        const where = cmd.doctor_out ? rowsWithDoctor(before, day, cmd.doctor_out) : []
+        out.warnings.push(
+          `Retrait de ${cmd.doctor_out || "la case"} ${day.toLowerCase()} ${cmd.date} : ` +
+            (cmd.activity ? `rien à retirer sur ${activityRows(cmd.activity)[0] ? cmd.activity : "cette activité"}.` : "activité non précisée, rien n'a été retiré.") +
+            (where.length ? ` ${cmd.doctor_out} est ce jour-là sur : ${where.join(", ")}.` : ""),
+        )
         continue
       }
       out.weeks[wk] = finalizeImportedCells(before, after, wk, vacations).schedule
-      out.applied.push(`${cmd.doctor_out || "Case vidée"} : retrait de ${row} (${day.toLowerCase()})`)
+      out.applied.push(`${cmd.doctor_out || "Case vidée"} : retrait de ${rows.join(", ")} (${day.toLowerCase()})`)
       continue
     }
 
@@ -159,6 +192,10 @@ export function applyServerVoiceCommands(
     }
     if (ABSENCE_ACTIVITIES.has(activity)) {
       out.absences.push({ doctor: cmd.doctor_in, start: cmd.date, end, congres: activity === "CONGRES" })
+      continue
+    }
+    if (!activity) {
+      out.warnings.push(`${cmd.doctor_in} ${day.toLowerCase()} ${cmd.date} : activité non précisée (garde, LFB, Cs PSS…), rien n'a changé.`)
       continue
     }
     const before = weekOf(wk)

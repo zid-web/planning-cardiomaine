@@ -29,6 +29,7 @@ import {
   shouldUseLocalVoiceFallback,
 } from '@/lib/voice-local-parse'
 import { MAX_PDF_BYTES, uploadPlanningPdf } from '@/lib/pdf-upload-client'
+import { reconcileActivities } from '@/lib/voice-activity'
 import { alignToDisplayedWeek, needsServerInterpretation } from '@/lib/voice-commands'
 import {
   collectSpeechTranscript,
@@ -437,7 +438,8 @@ export function VoiceAndUploadPanel({
         commands = alignToDisplayedWeek(trimmed, commands, resolveWeekStart())
       }
       if (!commands.length) throw new Error("Aucune consigne reconnue. Reformulez avec le médecin, le jour et le créneau.")
-      data.parsed_commands = commands
+      // L'activité dite prime sur celle que l'interprète a pu supposer
+      data.parsed_commands = reconcileActivities(trimmed, commands)
 
       // Le planning annonce lui-même ce qui a été réellement appliqué
       setStatus({ type: "success", message: "Consigne interprétée — voir le résultat sur le planning" })

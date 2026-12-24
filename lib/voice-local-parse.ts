@@ -2,6 +2,8 @@
  * Parseur vocal intelligent & local pour les consignes médicales FR.
  * Permet une exécution instantanée (< 50ms) et 100% fiable.
  */
+import { mentionedActivities } from "@/lib/voice-activity"
+
 export type LocalVoiceCommand = {
   date: string
   slot: string
@@ -240,10 +242,22 @@ function findDoctorsInText(text: string, known: string[]): string[] {
   return found
 }
 
+/** Libellés de ligne attendus pour les activités à casse mixte ; ETT / EE seuls = salle 1. */
+const LOCAL_NAMES: Record<string, string> = {
+  "ETT SALLE 1": "ETT salle 1",
+  "ETT SALLE 2": "ETT salle 2",
+  "ETT TESSE": "ETT Tessé",
+  ETT: "ETT salle 1",
+  EE: "EE1",
+  STRESS: "Stress",
+  "CS PSS": "Cs PSS",
+  "CS TESSEE": "Cs Tessée",
+}
+
 function inferActivitySlot(
   text: string,
   dateIso?: string,
-): { activity: string; slot: string } {
+): { activity: string; slot: string } | null {
   const t = text.toLowerCase()
   let activity = "GARDE"
   let slot = "matin"
@@ -258,46 +272,19 @@ function inferActivitySlot(
   }
 
   // Déterminer l'activité
-  if (/\bnct\b/.test(t)) {
-    activity = "NCT"
-    slot = "nuit"
-  } else if (/cong[eéè]s|vacances?|\babsente?s?\b|\boff\b/.test(t)) {
+  if (/cong[eéè]s|vacances?|\babsente?s?\b|\boff\b/.test(t)) {
     activity = "VACANCES"
     slot = "matin"
   } else if (/congr[eéè]s/.test(t)) {
     activity = "CONGRES"
     slot = "matin"
-  } else if (/\bett\b|\bechographie\b|\bécho\b/.test(t)) {
-    activity = "ETT salle 1"
-  } else if (/\bstress\b/.test(t)) {
-    activity = "Stress"
-  } else if (/\bee1?\b|\beffort\b|\b[eé]preuve d'effort\b/.test(t)) {
-    activity = "EE1"
-  } else if (/\bcs pss\b|\bconsultation pss\b|\bpss\b/.test(t)) {
-    activity = "Cs PSS"
-  } else if (/\bcs tess[eé]e\b|\btess[eé]e\b/.test(t)) {
-    activity = "Cs Tessée"
-  } else if (/\br[eé]educ\b|\br[eé]education\b/.test(t)) {
-    activity = "RÉEDUCATION"
-    slot = "am"
-  } else if (/\birm\b/.test(t)) {
-    activity = "IRM"
-  } else if (/\bscinti\b/.test(t)) {
-    activity = "SCINTI"
-  } else if (/\blfb\b/.test(t)) {
-    activity = "LFB"
-  } else if (/\bpssl\b/.test(t)) {
-    activity = "PSSL"
-  } else if (/\bentr[eé]es pss\b/.test(t)) {
-    activity = "ENTREES PSS"
-  } else if (/\brythmo\b|\bpace[- ]?maker\b|\bstimulation\b/.test(t)) {
-    activity = "RYTHMO"
-  } else if (/\bcoro\b|\bcoroscanner\b|\bcoronaro\b/.test(t)) {
-    activity = "CORO"
-  } else if (/\bastreinte\b|\batl\b/.test(t)) {
-    activity = "ASTREINTE"
-  } else if (/\bgarde\b/.test(t)) {
-    activity = "GARDE"
+  } else {
+    const code = mentionedActivities(t)[0]
+    // Aucune activité dite : pas de garde supposée, le serveur ou l'admin précise
+    if (!code) return null
+    activity = LOCAL_NAMES[code] ?? code
+    if (code === "NCT") slot = "nuit"
+    if (code === "REEDUC") slot = "am"
   }
 
   // Week-end : ASTREINTE / GARDE sans période explicite
@@ -338,7 +325,9 @@ export function parseVoiceCommandLocally(
   const doctors = findDoctorsInText(trimmed, knownDoctors)
   if (!doctors.length) return null
 
-  const { activity, slot } = inferActivitySlot(trimmed, date)
+  const inferred = inferActivitySlot(trimmed, date)
+  if (!inferred) return null
+  const { activity, slot } = inferred
 
   // Pattern : "X remplace Y" / "Mettre X à la place de Y" / "remplacer Y par X"
   const remplacePar = trimmed.match(
