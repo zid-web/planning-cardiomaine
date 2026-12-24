@@ -41,13 +41,7 @@ import { setNctCalendar } from "@/lib/nct-calendar";
 import { loadNctCalendar } from "@/app/actions/nct-calendar-actions";
 import { countAtlNightsInSchedules, fillEmptyAtlNights, setAtlNightCalendar } from "@/lib/atl-night-calendar";
 import { loadAtlNightCalendar } from "@/app/actions/atl-night-calendar-actions";
-
-// Configuration
-const GUARD_API_URL =
-  process.env.GUARD_API_BASE_URL ||
-  process.env.GUARD_API_URL ||
-  "https://guard-api-cardiomaine.onrender.com";
-const GUARD_API_KEY = process.env.GUARD_API_KEY;
+import { callSolver, solverFoundNothing } from "@/lib/solver-client";
 
 // Types pour les médecins
 interface Doctor {
@@ -256,7 +250,7 @@ export async function generateGuardsViaAPI(
 
     // 3. Récupère les congés + médecin de garde dimanche précédent + équité Coro M/O/W + alternance mercredi
     const [congres, previousSundayGuardDoctor, coroMOWCounts, lastWednesdayApmCoroDoctor] = await Promise.all([
-      getCongres(),
+      getCongres(weekStartDate),
       getLastSundayGuardDoctor(weekStartDate),
       getCoroMOWEquity(),
       getHistoricalLastWednesdayApmCoroDoctor(),
@@ -504,71 +498,44 @@ export async function generateGuardsViaAPI(
         : {}),
     };
 
-    // 6. Appel à l'API Render (avec tentative de repli sans patterns si échec)
-    let response = await fetch(`${GUARD_API_URL}/generate-week`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(GUARD_API_KEY ? { "X-API-Key": GUARD_API_KEY } : {}),
-      },
-      body: JSON.stringify(payload),
-    });
+    // 6. Appel du solveur (délais, réveil de Render et messages : lib/solver-client.ts)
+    type SolverWeek = {
+      assignments?: GuardAssignment[]
+      warnings?: string[]
+      applied_rules?: { forbidden_violations?: unknown }
+      solve_status?: string
+      relaxed?: string[]
+    }
+    let result = await callSolver<SolverWeek>("/generate-week", payload);
 
     // Un solveur à validation stricte peut refuser la clé inconnue `app_rules` : on retente sans.
     let appRulesDropped = false;
-    if ((response.status === 400 || response.status === 422) && "app_rules" in payload) {
-      const { app_rules: _drop, ...payloadNoRules } = payload as Record<string, unknown>;
-      response = await fetch(`${GUARD_API_URL}/generate-week`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(GUARD_API_KEY ? { "X-API-Key": GUARD_API_KEY } : {}),
-        },
-        body: JSON.stringify(payloadNoRules),
-      });
-      appRulesDropped = true;
+    if (!result.ok && result.status === 422) {
+      result = await callSolver<SolverWeek>("/generate-week", { ...payload, app_rules: undefined });
+      appRulesDropped = result.ok;
     }
 
-    let usingFallback = false;
-    let data: any = null;
-
-    if (response.ok) {
-      data = await response.json();
+    // Une panne (réseau, clé, serveur) n'est pas un problème de planning : le dire tel quel,
+    // sans relancer un calcul allégé ni accuser les congés.
+    if (!result.ok) {
+      return { success: false as const, error: result.error };
     }
+    let data = result.data;
 
-    // Le solveur peut renvoyer 200 OK mais avec 0 assignment et un warning "Aucune solution trouvée"
-    const isInfeasible = !response.ok || (data && (!data.assignments || data.assignments.length === 0) && data.warnings?.some((w: string) => /aucune solution trouvée/i.test(w)));
-
-    if (isInfeasible) {
-      console.warn(`⚠️ Premier essai du solveur infructueux. Tentative de repli sans patterns historiques...`);
-      
-      const payloadFallback = {
-        ...payload,
-        ...(appRulesDropped ? { app_rules: undefined } : {}),
-        historical_patterns: {}, // On retire les contraintes de patterns historiques pour libérer des degrés de liberté
-      };
-
-      response = await fetch(`${GUARD_API_URL}/generate-week`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(GUARD_API_KEY ? { "X-API-Key": GUARD_API_KEY } : {}),
-        },
-        body: JSON.stringify(payloadFallback),
-      });
-
-      usingFallback = true;
-      if (response.ok) {
-        data = await response.json();
+    // Solveur ancien (sans `solve_status`) : c'est l'appli qui retente sans l'historique.
+    // Le solveur actuel allège lui-même les consignes et explique le blocage.
+    if (!data.solve_status && solverFoundNothing(data)) {
+      const retry = await callSolver<SolverWeek>("/generate-week", { ...payload, historical_patterns: {} });
+      if (retry.ok && !solverFoundNothing(retry.data)) {
+        data = retry.data;
+        (data.warnings ??= []).push("Habitudes de l'historique ignorées cette semaine pour trouver une solution.");
       }
     }
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error("❌ Erreur Render (y compris repli) :", response.status, errorText);
+    // Manque de temps : rien à corriger dans le planning, il suffit de relancer.
+    if (data.solve_status === "UNKNOWN") {
       return {
-        success: false,
-        error: `Erreur ${response.status}: ${errorText}`,
+        success: false as const,
+        error: "Le solveur a manqué de temps (serveur lent). Ce n'est pas une impossibilité : relancez « Générer ».",
       };
     }
 
@@ -595,12 +562,6 @@ export async function generateGuardsViaAPI(
       ) {
         data.warnings.push("Consignes envoyées au solveur sans accusé de réception : règles appliquées après génération.");
       }
-    }
-
-    if (usingFallback && data) {
-      // Ajoute un warning pour informer l'utilisateur qu'on a allégé les contraintes historiques
-      if (!data.warnings) data.warnings = [];
-      data.warnings.push("Le solveur a dû désactiver l'équité des vacations cliniques (historique) pour trouver une solution valide avec vos congés.");
     }
 
     // 7. Convertit la réponse : assignments solveur + règles fixes (IRM/FV/DAAS/…)
@@ -797,13 +758,14 @@ export async function recordLastComboGardeFromSchedule(
 /**
  * Récupère les congés (congrès, formations, etc.)
  */
-async function getCongres(): Promise<{ doctor_id: string; start_date: string; end_date: string; type?: string }[]> {
+async function getCongres(weekStartDate: string): Promise<{ doctor_id: string; start_date: string; end_date: string; type?: string }[]> {
   const supabase = await createClient();
   
   const { data, error } = await supabase
     .from("congres")
     .select("doctor_id, start_date, end_date, type")
-    .gte("end_date", new Date().toISOString().split("T")[0]);
+    // Semaine générée, pas la date du jour : une semaine passée régénérée ignorait ses congrès.
+    .gte("end_date", weekStartDate);
 
   if (error) {
     console.error("Erreur récupération congés :", error);
@@ -884,9 +846,3 @@ export async function getHistoricalLastWednesdayApmCoroDoctor(): Promise<"M" | "
   }
   return null;
 }
-
-// Export pour compatibilité avec l'ancien code
-export { convertAPIResponseToSchedule };
-
-
-

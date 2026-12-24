@@ -90,6 +90,7 @@ import {
 } from "@/lib/slot-blocking"
 import { appendSpecialDoctorLabel } from "@/lib/special-activity-labels"
 import { isIdleHorsSiteGrey, isSlotClosed } from "@/lib/closed-slots"
+import { applyServerVoiceCommands, type ServerVoiceCommand } from "@/lib/voice-commands"
 import { generateGuardsViaAPI as generateGuardsViaAPIAction } from "@/app/actions/guard-api-actions"
 import { defaultWeekGenerationParams, toSolverWeekGenerationOverrides } from "@/lib/week-generation-params"
 import { mondayOfWeekKey } from "@/lib/semester-guard-slots"
@@ -183,6 +184,13 @@ import { DoctorVacation } from "@/lib/types"
 // attend qu'ils soient terminés avant de recharger (`lib/app-busy.ts`).
 const saveScheduleToDb = (...args: Parameters<typeof saveScheduleToDbAction>) =>
   trackBusy(saveScheduleToDbAction(...args))
+/** Enregistre une semaine et lève en cas de refus (`saveScheduleToDb` renvoie `{ error }` sans lever). */
+const saveWeekOrThrow = async (...args: Parameters<typeof saveScheduleToDb>) => {
+  const res = await saveScheduleToDb(...args)
+  if (res?.error) throw new Error(res.error)
+  return res
+}
+
 const generateGuardsViaAPI = (...args: Parameters<typeof generateGuardsViaAPIAction>) =>
   trackBusy(generateGuardsViaAPIAction(...args))
 
@@ -887,7 +895,7 @@ export function ScheduleApp({
     setFullSchedule(updatedFullSchedule)
 
     try {
-      await saveScheduleToDb(currentWeekKey, mergedWeekSchedule, currentUser || "unknown", {
+      await saveWeekOrThrow(currentWeekKey, mergedWeekSchedule, currentUser || "unknown", {
         source: "solver",
       })
     } catch (error) {
@@ -932,7 +940,7 @@ export function ScheduleApp({
       return next
     })
     try {
-      await saveScheduleToDb(weekKeyToRevert, snapshot, currentUser || "unknown", {
+      await saveWeekOrThrow(weekKeyToRevert, snapshot, currentUser || "unknown", {
         source: "revert",
       })
       toast.success("Retour effectué : propositions annulées, planning restauré.")
@@ -1155,11 +1163,19 @@ export function ScheduleApp({
           )
           weekKeys.add(weekKey)
 
-          let nextFull: FullSchedule | null = null
+          // Cette tâche dure plusieurs secondes (une sauvegarde par semaine). Chaque semaine est
+          // relue juste avant d'être traitée : une copie prise au départ écrasait sans message
+          // une modification faite entre-temps.
+          const updated = new Map<string, { source: ScheduleData | undefined; injected: ScheduleData }>()
+          const latest = (wk: string): ScheduleData | undefined => {
+            const current = fullScheduleRef.current[wk]
+            const done = updated.get(wk)
+            return done && done.source === current ? done.injected : current
+          }
 
           for (const wk of weekKeys) {
             if (gen !== constraintsPersistGenRef.current) return
-            const source = (nextFull || fullSchedule)[wk]
+            const source = latest(wk)
             const base = source
               ? structuredClone(source)
               : generateWeekSchedule(wk, vacations)
@@ -1174,7 +1190,7 @@ export function ScheduleApp({
               wk === weekKey
                 ? previousSundayGuardDoctor
                 : prevKey
-                  ? extractSundayNightGuardDoctor((nextFull || fullSchedule)[prevKey])
+                  ? extractSundayNightGuardDoctor(latest(prevKey))
                   : null
             const injected = applyStructuralConstraints(base, wk, vacations, {
               vacationsReady: true,
@@ -1183,15 +1199,20 @@ export function ScheduleApp({
             })
             if (!schedulesDiffer(source, injected)) continue
 
-            if (!nextFull) nextFull = { ...fullSchedule }
-            nextFull[wk] = injected
-            await saveScheduleToDb(wk, injected, currentUser || "system", {
+            updated.set(wk, { source, injected })
+            await saveWeekOrThrow(wk, injected, currentUser || "system", {
               source: "constraints",
             })
           }
 
-          if (nextFull && gen === constraintsPersistGenRef.current) {
-            setFullSchedule(nextFull)
+          if (updated.size > 0 && gen === constraintsPersistGenRef.current) {
+            setFullSchedule((prev) => {
+              const next = { ...prev }
+              for (const [wk, { source, injected }] of updated) {
+                if (prev[wk] === source) next[wk] = injected
+              }
+              return next
+            })
           }
         } catch (error) {
           console.warn("[schedule-app] Persistance contraintes structurelles ignorée:", error)
@@ -1253,7 +1274,7 @@ export function ScheduleApp({
         setFullSchedule(nextFull)
         try {
           for (const wk of touched) {
-            await saveScheduleToDb(wk, nextFull[wk], currentUser || "unknown", { source: "constraints" })
+            await saveWeekOrThrow(wk, nextFull[wk], currentUser || "unknown", { source: "constraints" })
           }
         } catch (err) {
           console.error("[nct] nettoyage des semaines en échec:", err)
@@ -1459,11 +1480,7 @@ export function ScheduleApp({
     newSchedule: ScheduleData,
     source: ScheduleSaveSource = "ui",
   ) => {
-    const updatedFullSchedule = {
-      ...fullSchedule,
-      [weekKey]: newSchedule,
-    }
-    setFullSchedule(updatedFullSchedule)
+    setFullSchedule((prev) => ({ ...prev, [weekKey]: newSchedule }))
 
     try {
       // saveScheduleToDb historise + synchronise le blob full_schedule
@@ -1707,7 +1724,7 @@ export function ScheduleApp({
       setFullSchedule(next)
       try {
         for (const wk of changed) {
-          await saveScheduleToDb(wk, next[wk], currentUser || "unknown", { source: "constraints" })
+          await saveWeekOrThrow(wk, next[wk], currentUser || "unknown", { source: "constraints" })
         }
       } catch (err) {
         console.error("[vacation] enregistrement du planning après congé:", err)
@@ -2090,8 +2107,12 @@ export function ScheduleApp({
     if (nextWeekUpdate) {
       const { key, sched } = nextWeekUpdate
       setFullSchedule({ ...fullSchedule, [weekKey]: newSchedule, [key]: sched })
-      void saveScheduleToDb(weekKey, newSchedule, currentUser || "unknown", { source: "ui" })
-      void saveScheduleToDb(key, sched, currentUser || "unknown", { source: "constraints" })
+      void Promise.all([
+        saveWeekOrThrow(weekKey, newSchedule, currentUser || "unknown", { source: "ui" }),
+        saveWeekOrThrow(key, sched, currentUser || "unknown", { source: "constraints" }),
+      ]).catch((err: unknown) =>
+        toast.error(`Échec de l'enregistrement : ${err instanceof Error ? err.message : "erreur inconnue"}`),
+      )
       return
     }
     if (postProcess) newSchedule = postProcess(newSchedule)
@@ -2681,6 +2702,7 @@ export function ScheduleApp({
 
   const applyVoiceOrUploadResult = useCallback(
     (data: {
+      parsed_commands?: ServerVoiceCommand[]
       parsed_command?: {
         date: string
         slot: string
@@ -2724,7 +2746,7 @@ export function ScheduleApp({
             for (const wk of touchedWeekKeys) {
               const weekData = next[wk]
               if (weekData) {
-                await saveScheduleToDb(wk, weekData, currentUser || "unknown", { source: "voice" })
+                await saveWeekOrThrow(wk, weekData, currentUser || "unknown", { source: "voice" })
               }
             }
             toast.success(
@@ -2736,6 +2758,65 @@ export function ScheduleApp({
           } catch (err) {
             console.error("[nct] save failed:", err)
             toast.error("NCT appliquées en mémoire mais sauvegarde partielle en échec")
+          }
+        })()
+        return
+      }
+
+      // Consignes interprétées par le serveur : toutes appliquées, sur la semaine de chacune.
+      if (data?.parsed_commands?.length) {
+        const outcome = applyServerVoiceCommands(
+          { ...fullScheduleRef.current, [weekKey]: schedule },
+          data.parsed_commands,
+          vacations,
+        )
+        const touched = Object.keys(outcome.weeks)
+        if (outcome.warnings.length) toast.warning(outcome.warnings.slice(0, 4).join("\n"), { duration: 9000 })
+        if (data.parsed_commands.some((c) => c.confidence === "low")) {
+          toast.warning("Interprétation incertaine : vérifiez le planning.")
+        }
+        void (async () => {
+          try {
+            for (const wk of touched) {
+              const before = fullScheduleRef.current[wk]
+              const after = outcome.weeks[wk]
+              // Affiché tout de suite, retiré si l'enregistrement est refusé
+              fullScheduleRef.current = { ...fullScheduleRef.current, [wk]: after }
+              setFullSchedule((prev) => ({ ...prev, [wk]: after }))
+              try {
+                await saveWeekOrThrow(wk, after, currentUser || "unknown", { source: "voice" })
+              } catch (err) {
+                setFullSchedule((prev) => {
+                  if (prev[wk] !== after) return prev
+                  const next = { ...prev }
+                  if (before) next[wk] = before
+                  else delete next[wk]
+                  return next
+                })
+                throw err
+              }
+            }
+            for (const a of outcome.absences) {
+              const res = await addVacation(
+                a.doctor,
+                a.start,
+                a.end,
+                a.congres ? "Congrès (consigne vocale)" : "Absence (consigne vocale)",
+              )
+              if (!res.success) throw new Error(res.error || `absence de ${a.doctor} refusée`)
+              outcome.applied.push(`${a.doctor} absent du ${a.start} au ${a.end}`)
+            }
+            if (outcome.absences.length) await loadVacations()
+            if (outcome.applied.length) toast.success(outcome.applied.join("\n"), { duration: 7000 })
+            // Affiche la semaine modifiée si ce n'est pas celle à l'écran
+            const changedWeeks = [...touched, ...outcome.absences.map((a) => weekKeyFromIsoDate(a.start))]
+            if (changedWeeks.length && !changedWeeks.includes(weekKey)) {
+              const first = data.parsed_commands?.find((c) => weekKeyFromIsoDate(c.date) === changedWeeks[0])
+              if (first) setCurrentDate(new Date(`${first.date}T12:00:00`))
+            }
+          } catch (err) {
+            console.error("[voice] enregistrement en échec:", err)
+            toast.error(`Consigne non enregistrée : ${err instanceof Error ? err.message : "erreur inconnue"}`)
           }
         })()
         return
@@ -2807,7 +2888,7 @@ export function ScheduleApp({
             setFullSchedule((prev) => ({ ...prev, [targetWeekKey]: updated }))
             void (async () => {
               try {
-                await saveScheduleToDb(targetWeekKey, updated, currentUser || "unknown", {
+                await saveWeekOrThrow(targetWeekKey, updated, currentUser || "unknown", {
                   source: "voice",
                 })
                 toast.success(`Commande appliquée sur ${targetWeekKey} (semaine de la consigne)`)
@@ -5247,12 +5328,12 @@ export function ScheduleApp({
                         </div>
                         {req.status === "pending" && (isAdmin || req.requested_doctor === doctorCode || req.current_doctor === doctorCode) && (
                           <div className="mt-2 flex gap-2">
-                            <button
+                            {isAdmin && <button
                               onClick={() => void approveRequest(req)}
                               className="flex flex-1 items-center justify-center gap-1 rounded-md bg-green-600 py-1.5 text-xs font-medium text-white hover:bg-green-700"
                             >
                               <Check className="size-3" /> Approuver
-                            </button>
+                            </button>}
                             <button
                               onClick={() => void rejectRequest(req)}
                               className="flex-1 rounded-md bg-red-100 py-1.5 text-xs font-medium text-red-700 hover:bg-red-200"

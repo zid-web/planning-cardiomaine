@@ -88,7 +88,7 @@ export async function upsertPrivateNote(
   if (!user) return { success: false, error: 'Non authentifié' };
 
   const adminDb = createAdminClient();
-  const { data: profile, error: profileError } = await adminDb
+  const { data: profile } = await adminDb
     .from('profiles')
     .select('role, doctor_code')
     .eq('id', user.id)
@@ -103,7 +103,7 @@ export async function upsertPrivateNote(
   if (!isAdmin) {
     return { 
       success: false, 
-      error: `Droits insuffisants (admin requis : M, Z ou Lucie) — diag: profile=${JSON.stringify(profile)} queryErr=${profileError?.message || 'none'}` 
+      error: 'Droits administrateur requis' 
     };
   }
 

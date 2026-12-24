@@ -106,7 +106,6 @@ export async function applyChangeRequest(requestId: string) {
     .single();
 
   const profileRole = profile?.role?.toLowerCase() || '';
-  const doctorCode = profile?.doctor_code?.toUpperCase() || '';
 
   // Admin = rôle en base uniquement (jamais l'e-mail ni l'initiale : n'importe qui peut créer « admin@… »).
   const isAdmin = profileRole === 'admin';
@@ -122,16 +121,10 @@ export async function applyChangeRequest(requestId: string) {
     return { success: false, error: 'Demande introuvable ou déjà traitée' };
   }
 
-  const isAllowed = isAdmin || 
-                    request.requester_id === user.id ||
-                    (doctorCode && request.requested_doctor?.toUpperCase() === doctorCode) ||
-                    (doctorCode && request.current_doctor?.toUpperCase() === doctorCode);
-
-  if (!isAllowed) {
-    return {
-      success: false,
-      error: `Droits insuffisants pour approuver cette demande`,
-    };
+  // Le planning n'est modifiable que par un admin (règle de la base). Un autre compte obtenait
+  // « Demande approuvée » alors que rien n'était écrit ; l'auteur pouvait même s'approuver.
+  if (!isAdmin) {
+    return { success: false, error: "Seul un administrateur peut approuver une demande (le planning n'a pas été modifié)." };
   }
 
   const { data: currentSchedule, error: scheduleError } = await adminDb
@@ -155,6 +148,14 @@ export async function applyChangeRequest(requestId: string) {
 
   const cell = scheduleData[request.row_key][request.day_name];
 
+  if (
+    request.current_doctor &&
+    !cell.value.includes(request.current_doctor) &&
+    !cell.value.includes(request.requested_doctor)
+  ) {
+    return { success: false, error: `${request.current_doctor} n'est plus sur cette case : le planning a changé depuis la demande.` };
+  }
+
   if (request.current_doctor) {
     cell.value = cell.value.filter((d: string) => d !== request.current_doctor);
   }
@@ -163,15 +164,15 @@ export async function applyChangeRequest(requestId: string) {
     cell.value.push(request.requested_doctor);
     cell.type = 'doctor';
   }
+  // Décision d'un admin : conservée par les règles automatiques, comme une saisie manuelle.
+  cell.status = 'validated';
+  cell.manualAssignment = true;
+  cell.manuallyCleared = false;
 
-  try {
-    const updatedBy =
-      profile?.doctor_code || user.email?.split('@')[0]?.toUpperCase() || 'admin';
-    await saveScheduleToDb(request.week_key, scheduleData, updatedBy, {
-      source: 'change_request',
-    });
-  } catch {
-    return { success: false, error: 'Erreur lors de la mise à jour du planning' };
+  const updatedBy = profile?.doctor_code || user.email?.split('@')[0]?.toUpperCase() || 'admin';
+  const saved = await saveScheduleToDb(request.week_key, scheduleData, updatedBy, { source: 'change_request' });
+  if (saved?.error) {
+    return { success: false, error: `Planning non modifié : ${saved.error}` };
   }
 
   // Supporte à la fois 'validated' et 'approved' selon la contrainte CHECK PostgreSQL

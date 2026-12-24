@@ -11,11 +11,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 
 type Row = {
   id: string
-  user_email: string | null
-  category: string
   rating: number | null
-  message: string
-  page_path: string | null
+  feedback: string | null
+  page_url: string | null
   created_at: string
 }
 
@@ -87,17 +85,14 @@ export default function AdminFeedbackPage() {
             {rows.map((r) => (
               <div key={r.id} className="rounded-lg border border-slate-200 p-3 text-sm">
                 <div className="flex items-start justify-between gap-2">
-                  <div className="font-medium text-slate-800">{r.user_email || "—"}</div>
                   <span className="text-[10px] text-slate-400">
                     {new Date(r.created_at).toLocaleString("fr-FR")}
                   </span>
                 </div>
                 <div className="mt-1 text-xs text-slate-500">
-                  {r.category}
-                  {r.rating != null ? ` · ${r.rating}/5` : ""}
-                  {r.page_path ? ` · ${r.page_path}` : ""}
+                  {[r.rating != null ? `${r.rating}/5` : "", r.page_url ?? ""].filter(Boolean).join(" · ")}
                 </div>
-                <p className="mt-2 whitespace-pre-wrap text-slate-700">{r.message}</p>
+                <p className="mt-2 whitespace-pre-wrap text-slate-700">{r.feedback}</p>
               </div>
             ))}
           </CardContent>

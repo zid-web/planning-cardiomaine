@@ -28,10 +28,8 @@ import {
   resolveCommandDate,
   shouldUseLocalVoiceFallback,
 } from '@/lib/voice-local-parse'
-import {
-  uploadPlanningPdfDirect,
-  uploadPlanningPdfViaProxy,
-} from '@/lib/pdf-upload-client'
+import { MAX_PDF_BYTES, uploadPlanningPdf } from '@/lib/pdf-upload-client'
+import { alignToDisplayedWeek, needsServerInterpretation } from '@/lib/voice-commands'
 import {
   collectSpeechTranscript,
   createFrSpeechRecognition,
@@ -342,7 +340,11 @@ export function VoiceAndUploadPanel({
     }
 
     // Tenter l'interprétation locale immédiate (<50ms)
-    const localParsed = parseVoiceCommandLocally(trimmed, payload.reference_date, knownDoctors, resolveWeekStart())
+    // … sauf consigne qu'elle comprendrait de travers (retrait, demi-journée, plusieurs consignes)
+    const serverOnly = needsServerInterpretation(trimmed)
+    const localParsed = serverOnly
+      ? null
+      : parseVoiceCommandLocally(trimmed, payload.reference_date, knownDoctors, resolveWeekStart())
     if (localParsed?.doctor_in) {
       const isAbsence = /^(VACANCES|CONGRES)$/.test(String(localParsed.activity))
       const successMessage = isAbsence
@@ -378,7 +380,7 @@ export function VoiceAndUploadPanel({
         body: JSON.stringify(payload),
       })
 
-      const data = await response.json()
+      const data = await response.json().catch(() => ({}))
 
       if (!response.ok) {
         const detail = data.error || data.detail || data.message
@@ -386,7 +388,7 @@ export function VoiceAndUploadPanel({
 
         // Repli local : doctor_in=null, ou slot/activité refusés par Render
         // (ex. weekend/ASTREINTE — le front mappe déjà via resolveRowKey).
-        if (shouldUseLocalVoiceFallback(msg)) {
+        if (!serverOnly && shouldUseLocalVoiceFallback(msg)) {
           const local = parseVoiceCommandLocally(trimmed, payload.reference_date, knownDoctors, resolveWeekStart())
           if (local?.doctor_in) {
             const reason = isDoctorInValidationError(msg)
@@ -412,33 +414,33 @@ export function VoiceAndUploadPanel({
         throw new Error(msg || 'Erreur lors du traitement de la commande')
       }
 
-      // Normalise weekend/ASTREINTE si le backend les laisse passer un jour
-      if (data?.parsed_command) {
-        const pc = data.parsed_command
-        if (pc.activity) pc.activity = String(pc.activity).toUpperCase()
+      let commands = Array.isArray(data?.parsed_commands) && data.parsed_commands.length
+        ? data.parsed_commands
+        : data?.parsed_command ? [data.parsed_command] : []
+      if (commands.length === 1) {
+        const pc = { ...commands[0] }
         // Jour nommé = jour de la semaine affichée (le serveur compte à partir d'aujourd'hui)
-        const localDate = resolveCommandDate(trimmed, payload.reference_date, resolveWeekStart())
-        if (localDate) pc.date = localDate
+        const isPeriod = pc.end_date && pc.end_date !== pc.date
+        const localDate = isPeriod ? null : resolveCommandDate(trimmed, payload.reference_date, resolveWeekStart())
+        if (localDate) {
+          pc.date = localDate
+          if (pc.end_date) pc.end_date = localDate
+        }
         // Absence sur une période (« semaine 53 », « du 28/12 au 03/01 »)
         const range = resolveAbsenceRange(trimmed, payload.reference_date, resolveWeekStart())
-        if (range && /VACANCES|CONGE|CONGRES/.test(String(pc.activity))) {
+        if (range && /VACANCES|CONGE|CONGRES/.test(String(pc.activity).toUpperCase())) {
           pc.date = range.start
           pc.end_date = range.end
         }
-        if (pc.activity === "NCT") {
-          pc.slot = "nuit"
-        }
-        // Défensif : slot weekend + période explicite absente → garder weekend
-        // (applyParsedCommandToSchedule / resolveRowKey gèrent déjà le mapping)
+        commands = [pc]
+      } else {
+        commands = alignToDisplayedWeek(trimmed, commands, resolveWeekStart())
       }
+      if (!commands.length) throw new Error("Aucune consigne reconnue. Reformulez avec le médecin, le jour et le créneau.")
+      data.parsed_commands = commands
 
-      const successMessage = `Succès: ${data.message || 'Commande exécutée'}`
-      setStatus({
-        type: "success",
-        message: successMessage
-      })
-
-      toast.success(successMessage)
+      // Le planning annonce lui-même ce qui a été réellement appliqué
+      setStatus({ type: "success", message: "Consigne interprétée — voir le résultat sur le planning" })
 
       setTranscript("")
       setEditedTranscript("")
@@ -471,11 +473,11 @@ export function VoiceAndUploadPanel({
     const file = event.target.files?.[0]
     if (!file) return
 
-    // Upload PDF part directement vers Render (plus de limite body Vercel ~4,5 Mo).
-    const maxUploadBytes = 12 * 1024 * 1024
-    if (file.size > maxUploadBytes) {
-      const msg =
-        "Fichier trop volumineux (max 12 Mo). Compressez le PDF (9 pages scannées pèsent souvent trop)."
+    const isPdf = isPlanningPdf(file)
+    if (file.size > (isPdf ? MAX_PDF_BYTES : 12 * 1024 * 1024)) {
+      const msg = isPdf
+        ? "PDF trop volumineux (4 Mo maximum). Importez une page à la fois ou compressez le fichier."
+        : "Fichier trop volumineux (12 Mo maximum)."
       setUploadError(msg)
       toast.error(msg)
       return
@@ -512,68 +514,17 @@ export function VoiceAndUploadPanel({
         return
       }
 
-      if (!isPlanningPdf(file)) {
+      if (!isPdf) {
         setUploadError("Formats acceptés : PDF, CSV, XLSX")
         toast.error("Formats acceptés : PDF, CSV, XLSX")
         return
       }
 
-      // Multi-pages Claude Vision ≫ timeout Vercel (504). Upload direct Render.
       setStatus({
         type: "loading",
-        message:
-          "Extraction PDF en cours (1–3 min pour un multi-pages)… Ne fermez pas l’onglet.",
+        message: "Lecture du PDF en cours (1 à 3 min)… Ne fermez pas l’onglet.",
       })
-
-      const weekStart = resolveWeekStart()
-      const maxAttempts = 2
-      let data: Record<string, unknown> | null = null
-      let lastError = "Erreur lors du upload du PDF"
-
-      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-        if (attempt > 1) {
-          setStatus({
-            type: "loading",
-            message: "Nouvelle tentative d’extraction PDF…",
-          })
-        }
-
-        try {
-          // 1) Direct Render (évite 504 Gateway Timeout du proxy Vercel)
-          data = await uploadPlanningPdfDirect(file, weekStart)
-          break
-        } catch (directErr: unknown) {
-          const de = directErr as Error & { status?: number; retryable?: boolean }
-          lastError = de.message || lastError
-          console.warn("[upload-pdf] direct Render failed:", lastError)
-
-          // 2) Fallback proxy Next si CORS / réseau ; risque 504 sur multi-pages
-          try {
-            data = await uploadPlanningPdfViaProxy(file, weekStart)
-            break
-          } catch (proxyErr: unknown) {
-            const pe = proxyErr as Error & { status?: number; retryable?: boolean }
-            lastError = pe.message || lastError
-            if (pe.status === 504 || /504|Gateway Timeout/i.test(lastError)) {
-              lastError =
-                "Timeout (504) : l’extraction multi-pages dépasse la limite Vercel. " +
-                "Réessayez — l’upload part normalement vers Render en direct. " +
-                "Si ça continue, utilisez l’alias Production stable (pas une URL preview dpl_…)."
-            }
-            const retryable =
-              de.retryable === true ||
-              pe.retryable === true ||
-              /JSON malformé|Expecting value|504|502|503/i.test(lastError)
-            if (!retryable || attempt === maxAttempts) {
-              throw new Error(lastError)
-            }
-          }
-        }
-      }
-
-      if (!data) {
-        throw new Error(lastError)
-      }
+      const data = await uploadPlanningPdf(file)
 
       setUploadedFileName(file.name)
 
