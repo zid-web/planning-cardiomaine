@@ -73,9 +73,10 @@ export async function commitHistoryImport(
       const existingRow = await getScheduleFromDb(preview.weekKey)
       const existing = (existingRow?.schedule_data as ScheduleData | undefined) || null
       const merged = mergeOcrIntoExisting(existing, ocrSchedule)
-      await saveScheduleToDb(preview.weekKey, merged, currentUser || user.email || "admin", {
+      const saved = await saveScheduleToDb(preview.weekKey, merged, currentUser || user.email || "admin", {
         source: "pdf",
       })
+      if (saved?.error) throw new Error(saved.error)
       weekKeys.push(preview.weekKey)
       imported += 1
     } catch (err) {

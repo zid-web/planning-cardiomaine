@@ -4,29 +4,6 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 
-export async function signUp(email: string, password: string, firstName: string, lastName: string) {
-  const supabase = await createClient()
-
-  const { data, error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: {
-      emailRedirectTo: `${process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL ?? 'http://localhost:3000'}/auth/callback`,
-      data: {
-        first_name: firstName,
-        last_name: lastName,
-      },
-    },
-  })
-
-  if (error) {
-    return { error: error.message }
-  }
-
-  revalidatePath('/', 'layout')
-  return { data }
-}
-
 export async function signIn(email: string, password: string) {
   const supabase = await createClient()
 
@@ -115,6 +92,9 @@ export async function resetPassword(email: string, origin?: string) {
 }
 
 export async function updatePassword(password: string) {
+  if (typeof password !== 'string' || password.length < 8) {
+    return { error: 'Le mot de passe doit contenir au moins 8 caractères' }
+  }
   const supabase = await createClient()
 
   const { error } = await supabase.auth.updateUser({
