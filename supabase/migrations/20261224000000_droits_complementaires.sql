@@ -1,4 +1,4 @@
--- Audit du 24/12/2026 — PAS ENCORE APPLIQUÉ : à exécuter après accord de l'administrateur.
+-- Audit du 24/12/2026 — appliqué en production le 24/12/2026 avec l'accord de l'administrateur.
 -- Idempotent.
 
 -- 1. Demandes de changement : l'appli les crée par son serveur, après vérification que le
