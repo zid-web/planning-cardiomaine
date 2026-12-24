@@ -552,6 +552,8 @@ export function mergeSolverWeekIntoExisting(
         // Case fermée temporairement par l'admin : jamais de proposition
         if (existingCell?.closed) continue;
         const existingVals = Array.isArray(existingCell?.value) ? existingCell.value : [];
+        // Case vidée par l'admin (retrait dicté ou manuel) : elle reste vide
+        if (existingCell?.manuallyCleared && existingVals.length === 0) continue;
         const existingListed = existingVals.filter(
           (d) => Boolean(d) && isListedDoctor(d) && !NURSES.has(d),
         );

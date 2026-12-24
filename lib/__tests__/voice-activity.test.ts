@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import { mentionedActivities, reconcileActivities } from "@/lib/voice-activity"
 import { applyServerVoiceCommands } from "@/lib/voice-commands"
 import { parseVoiceCommandLocally } from "@/lib/voice-local-parse"
-import { resolveRowKey } from "@/lib/guard-api-mapping"
+import { mergeSolverWeekIntoExisting, resolveRowKey } from "@/lib/guard-api-mapping"
 import { applyStructuralConstraints } from "@/lib/apply-structural-constraints"
 import { generateWeekSchedule } from "@/lib/schedule-utils"
 
@@ -30,6 +30,9 @@ for (const text of ["retire S de LFB jeudi 18/02", "enlève S de la Ferté-Berna
   // La rotation H/S/G ne le remet pas
   const again: any = applyStructuralConstraints(week, wk, [], { ...opts, isFreshWeek: false })
   assert.deepEqual(again["Hors site - LFB"].JEUDI.value, [])
+  // « Générer » non plus
+  const merged: any = mergeSolverWeekIntoExisting(again, put(put({}, "Hors site - LFB", "JEUDI", ["S"]), "Hors site - IRM", "MARDI", ["A"]))
+  assert.deepEqual(merged["Hors site - LFB"].JEUDI.value, [])
 }
 // Activité non dite : l'unique case du médecin, sinon rien et on dit où il est
 assert.deepEqual((run("retire S jeudi 18/02", s).weeks[wk] as any)["Hors site - LFB"].JEUDI.value, [])
