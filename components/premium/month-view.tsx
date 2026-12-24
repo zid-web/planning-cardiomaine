@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import { DAYS, DOCTORS } from "@/lib/constants"
-import { getCellDisplayAssignees, isListedDoctor } from "@/lib/doctor-code"
+import { byDoctorCode, getCellDisplayAssignees, isListedDoctor } from "@/lib/doctor-code"
 import { doctorHex } from "@/lib/doctor-colors"
 import { publicHolidayName, schoolHolidayZoneB } from "@/lib/french-calendar"
 import { dayNameOfDate, isoWeekKeyOfDate } from "@/lib/atl-night-calendar"
@@ -45,7 +45,7 @@ export function MonthView({
         planned: Boolean(week),
         holiday: publicHolidayName(date),
         school: schoolHolidayZoneB(date)?.name ?? null,
-        away: [...away],
+        away: [...away].sort(byDoctorCode),
         guards: GUARDS.map(([row, label]) => ({ label, docs: getCellDisplayAssignees(week?.[row]?.[day]) })).filter((g) => g.docs.length),
         mine: person ? Object.keys(week ?? {}).filter((r) => r !== "Notes du jour" && (week[r]?.[day]?.value ?? []).includes(person)) : [],
       })

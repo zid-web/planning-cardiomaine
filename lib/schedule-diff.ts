@@ -39,7 +39,9 @@ export function diffScheduleCells(
     for (const day of DAYS) {
       const oldV = prev?.[row]?.[day]?.value || []
       const newV = next?.[row]?.[day]?.value || []
-      if (!valuesEqual(oldV, newV)) {
+      // Congés reclassés par ordre alphabétique : ce n'est pas une modification
+      const same = row === "Congés" ? valuesEqual([...oldV].sort(), [...newV].sort()) : valuesEqual(oldV, newV)
+      if (!same) {
         changes.push({
           row_key: row,
           day_name: day,

@@ -12,7 +12,7 @@ import { DOCTOR_COLORS, DOCTOR_METADATA, DOCTORS } from '@/lib/constants'
 import type { DoctorVacation } from '@/lib/types'
 import { formatDateRange, getVacationDayCount } from '@/lib/vacation-utils'
 import { cn } from '@/lib/utils'
-import { formatPersonLabel } from "@/lib/doctor-code"
+import { byDoctorCode, formatPersonLabel } from "@/lib/doctor-code"
 
 interface VacationsModalProps {
   doctorId?: string
@@ -41,14 +41,11 @@ const EMPTY_FORM: FormState = {
   reason: '',
 }
 
-const CONGES_DOCTORS = DOCTORS.filter((code) => DOCTOR_METADATA[code]?.can_have_vacations !== false)
+const CONGES_DOCTORS = DOCTORS.filter((code) => DOCTOR_METADATA[code]?.can_have_vacations !== false).sort(byDoctorCode)
 
+/** Médecins par ordre alphabétique, puis périodes par date pour chacun. */
 function sortVacations(list: DoctorVacation[]): DoctorVacation[] {
-  return [...list].sort((a, b) => {
-    const byStart = a.start_date.localeCompare(b.start_date)
-    if (byStart !== 0) return byStart
-    return a.doctor_id.localeCompare(b.doctor_id)
-  })
+  return [...list].sort((a, b) => byDoctorCode(a.doctor_id, b.doctor_id) || a.start_date.localeCompare(b.start_date))
 }
 
 export function VacationsModal({
