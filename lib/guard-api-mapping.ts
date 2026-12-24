@@ -1,3 +1,4 @@
+import { activityRows } from "@/lib/voice-activity";
 import { DAYS, DOCTOR_METADATA, DOCTORS } from "@/lib/constants";
 import { isListedDoctor } from "@/lib/doctor-code";
 import { isDoublonEligibleRow } from "@/lib/slot-blocking";
@@ -401,7 +402,8 @@ export function resolveRowKey(slot: string, activity: string, dayKey: string): s
   }
   const mapping = ACTIVITY_TO_ROW[sl];
   if (mapping && mapping[act]) return mapping[act];
-  return null;
+  // Casse, accents ou libellé différents (« CS PSS », « visite », « ETT »…)
+  return activityRows(rawAct, sl)[0] ?? null;
 }
 
 function setCellDoctors(
@@ -550,6 +552,8 @@ export function mergeSolverWeekIntoExisting(
         // Case fermée temporairement par l'admin : jamais de proposition
         if (existingCell?.closed) continue;
         const existingVals = Array.isArray(existingCell?.value) ? existingCell.value : [];
+        // Case vidée par l'admin (retrait dicté ou manuel) : elle reste vide
+        if (existingCell?.manuallyCleared && existingVals.length === 0) continue;
         const existingListed = existingVals.filter(
           (d) => Boolean(d) && isListedDoctor(d) && !NURSES.has(d),
         );
