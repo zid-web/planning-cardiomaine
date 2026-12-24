@@ -2,6 +2,7 @@
  * Parseur vocal intelligent & local pour les consignes médicales FR.
  * Permet une exécution instantanée (< 50ms) et 100% fiable.
  */
+import { normalizeDictation } from "@/lib/dictation"
 import { mentionedActivities } from "@/lib/voice-activity"
 
 export type LocalVoiceCommand = {
@@ -218,28 +219,18 @@ function matchKnownDoctor(token: string, known: string[]): string | null {
 }
 
 function findDoctorsInText(text: string, known: string[]): string[] {
-  let cleaned = text.toLowerCase()
-  
-  // Remplacer les alias phonétiques courants
-  // Mots entiers uniquement (sinon « ch » de « prochain » devenait CH, « val » de « intervalle »…)
-  for (const [alias, code] of Object.entries(DOCTOR_SPEECH_ALIASES)) {
-    const re = new RegExp(`(^|[^a-zà-ÿ0-9])${alias.replace(/[-]/g, "\\-")}(?=$|[^a-zà-ÿ0-9])`, "g")
-    cleaned = cleaned.replace(re, `$1 ${code} `)
-  }
+  // « d'astreinte » n'est pas le médecin D, « il y a » ni A ni Y
+  const cleaned = normalizeDictation(text)
+    .replace(/(^|[^a-zà-ÿ0-9])[cdjlmnst]['’]/gi, "$1 ")
+    .replace(/(^|[^A-Za-zÀ-ÿ0-9])[ay](?=$|[^A-Za-zÀ-ÿ0-9])/g, "$1 ")
+    .replace(/\b(docteur|dr\.?|médecin)\b/gi, " ")
 
-  // Nettoyer les termes parasites "dr", "docteur", "médecin"
-  cleaned = cleaned.replace(/\b(docteur|dr\.?|médecin)\b/gi, " ")
-
-  const sorted = [...known].sort((a, b) => b.length - a.length)
-  const found: string[] = []
-
-  for (const code of sorted) {
-    const re = new RegExp(`(?:^|[^A-Za-z0-9])${code}(?:[^A-Za-z0-9]|$)`, "i")
-    if (re.test(cleaned) && !found.includes(code)) {
-      found.push(code)
-    }
-  }
-  return found
+  // Dans l'ordre de la phrase
+  return known
+    .map((code) => ({ code, at: cleaned.search(new RegExp(`(?:^|[^A-Za-zÀ-ÿ0-9])${code}(?:[^A-Za-zÀ-ÿ0-9]|$)`, "i")) }))
+    .filter((d) => d.at >= 0)
+    .sort((x, y) => x.at - y.at)
+    .map((d) => d.code)
 }
 
 /** Libellés de ligne attendus pour les activités à casse mixte ; ETT / EE seuls = salle 1. */
@@ -313,7 +304,7 @@ export function parseVoiceCommandLocally(
   knownDoctors: string[],
   weekStartIso?: string,
 ): LocalVoiceCommand | null {
-  const trimmed = (text || "").trim()
+  const trimmed = normalizeDictation(text)
   if (!trimmed || !knownDoctors?.length) return null
 
   const absenceRange = /cong[eéè]s|vacances?|\babsente?s?\b|\boff\b|congr[eéè]s/i.test(trimmed)

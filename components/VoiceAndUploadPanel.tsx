@@ -29,6 +29,7 @@ import {
   shouldUseLocalVoiceFallback,
 } from '@/lib/voice-local-parse'
 import { MAX_PDF_BYTES, uploadPlanningPdf } from '@/lib/pdf-upload-client'
+import { normalizeDictation } from '@/lib/dictation'
 import { reconcileActivities } from '@/lib/voice-activity'
 import { alignToDisplayedWeek, needsServerInterpretation } from '@/lib/voice-commands'
 import {
@@ -214,8 +215,9 @@ export function VoiceAndUploadPanel({
         finalTranscriptRef.current,
       )
       finalTranscriptRef.current = finalText ? `${finalText} ` : ""
-      setTranscript(finalText)
-      setEditedTranscript(displayText)
+      // Texte brut conservé dans la ref ; affiché corrigé (« baie » → B)
+      setTranscript(normalizeDictation(finalText))
+      setEditedTranscript(normalizeDictation(displayText))
     }
 
     recognition.onerror = (event) => {
@@ -248,7 +250,7 @@ export function VoiceAndUploadPanel({
         return
       }
       setIsListening(false)
-      const text = (finalTranscriptRef.current || "").trim()
+      const text = normalizeDictation(finalTranscriptRef.current || "")
       if (text) {
         setTranscript(text)
         setEditedTranscript(text)
@@ -302,7 +304,8 @@ export function VoiceAndUploadPanel({
       return
     }
 
-    const trimmed = text.trim()
+    const trimmed = looksLikeNctScheduleText(text) ? text.trim() : normalizeDictation(text)
+    setEditedTranscript(trimmed)
     setIsLoading(true)
 
     // Liste multi-dates NCT : application locale (évite matin/NCT + une seule semaine Render)
