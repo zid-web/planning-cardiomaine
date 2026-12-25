@@ -9,7 +9,8 @@ généré par `lib/solver-rules.ts` à partir des constantes de l'app — jamais
 | `holidays` | jour → nom du férié ; le solveur n'y impose aucun créneau fixe (Rythmo, ETT ped, Coro mercredi) et n'y place que gardes et astreintes |
 | `closed_slots[]` | `{row, day, reason}` : ne rien affecter (fériés, vacations fermées, NCT sans vacation au calendrier) |
 | `fixed_assignments[]` | `{row, day, doctors}` : cases validées, à conserver |
-| `cleared_cells[]` | cases vidées volontairement : ne pas remplir |
+| `cleared_cells[]` | cases à ne pas remplir (½ journées off, congés vidés) |
+| `removed_doctors[]` | médecins retirés d'une case par l'admin : `{row, day, doctors}`, en proposer un autre |
 | `night_guard` | pas de nuits consécutives (y compris `previous_sunday_guard_doctor` → lundi), `friday_pool`, `never_friday` (O/W/M), `day_preferences`, `never_doctors` (I), repos après garde (demi-journée off, pas de Coro/ATL/Rythmo le lendemain) |
 | `weekly_limits.stress` | max 1 Stress/médecin/semaine si assez de médecins disponibles (rotation) ; D exclu |
 | `weekly_limits.pre_op` | un médecin différent chaque jour |

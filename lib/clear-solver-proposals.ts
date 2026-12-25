@@ -25,7 +25,7 @@ export type ClearSolverProposalsResult = {
  * comme proposition doit pouvoir être effacé (S45, 06/11/2026). Seules les cases validées
  * protègent une saisie.
  *
- * Les cases vidées ne sont **pas** marquées `manuallyCleared` : les contraintes
+ * Les cases vidées (sauf si l'admin les avait lui-même vidées avant « Générer ») ne sont **pas** marquées `manuallyCleared` : les contraintes
  * structurelles (rotation LFB, CH, couplages gardes/ATL…) peuvent les
  * repeupler comme sur une case jamais remplie.
  */
@@ -54,6 +54,8 @@ export function clearSolverProposals(schedule: ScheduleData): ClearSolverProposa
         remplacant: kept.includes(cell.remplacant ?? "") ? cell.remplacant : undefined,
         // La proposition retirée ne protège plus la case contre les remplissages structurels.
         manualAssignment: kept.length > 0 ? cell.manualAssignment : false,
+        // Proposée sur une case vidée à la main : elle redevient vidée
+        ...(cell.clearedBefore ? { clearedBefore: undefined, manuallyCleared: kept.length === 0 } : {}),
       }
       cleared++
     }

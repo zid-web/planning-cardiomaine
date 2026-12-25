@@ -9,6 +9,7 @@
  */
 
 import { DAYS } from "@/lib/constants"
+import { isProposableClearedCell } from "@/lib/cleared-cells"
 import { dateStrForWeekDay } from "@/lib/fixed-assignments"
 import { PRE_OP_ENTREES_POOL } from "@/lib/entrees-pss"
 import { closedSlotReason, HORS_SITE_USUAL_DAYS, isCellTemporarilyClosed, isSlotClosed } from "@/lib/closed-slots"
@@ -54,11 +55,15 @@ export function buildSolverRulesPayload(
   // Cases déjà saisies / validées (hors propositions du solveur) à ne pas écraser
   const fixed: Array<{ row: string; day: string; doctors: string[] }> = []
   const cleared: Array<{ row: string; day: string }> = []
+  // Vidée à la main : le solveur peut proposer quelqu'un, sauf les médecins retirés par l'admin
+  const removed: Array<{ row: string; day: string; doctors: string[] }> = []
   if (schedule) {
     for (const row of rows) {
       for (const day of DAYS) {
         const cell = schedule[row]?.[day]
         if (!cell) continue
+        if (cell.removedDoctors?.length) removed.push({ row, day, doctors: [...cell.removedDoctors] })
+        if (isProposableClearedCell(row, cell)) continue
         if (cell.manuallyCleared) cleared.push({ row, day })
         else if (cell.status === "validated" && cell.value?.length) {
           fixed.push({ row, day, doctors: [...cell.value] })
@@ -83,6 +88,7 @@ export function buildSolverRulesPayload(
     closed_slots: closed,
     fixed_assignments: fixed,
     cleared_cells: cleared,
+    removed_doctors: removed,
     night_guard: {
       no_consecutive_nights: true,
       previous_sunday_guard_doctor: opts.previousSundayGuardDoctor ?? null,

@@ -113,6 +113,8 @@ let activeContext: AssignmentContext | undefined
 function canAssign(schedule: ScheduleData, weekKey: string, doctor: string, row: string, day: string, vacations: DoctorVacation[]) {
   const dateStr = dateStrForWeekDay(weekKey, day)
   if (!dateStr) return false
+  // Retiré de cette case par l'admin : jamais reproposé
+  if (schedule[row]?.[day]?.removedDoctors?.includes(doctor)) return false
   return canAssignDoctorToSlot(doctor, dateStr, row, day, schedule, vacations, activeContext).allowed
 }
 
