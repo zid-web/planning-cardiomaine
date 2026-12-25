@@ -117,8 +117,18 @@ const EE_NUMBER = new RegExp(`${IN_ACTIVITY}${E}([12])${END}`, "gi")
 const ROOM_NUMBER = new RegExp(`${START}((?:EE|ETT|écho)(?:\\s+salle)?)\\s+(une?|deux)${END}(?!\\s+\\S+\\s+sur\\s)`, "gi")
 const ABOUT_LEAVE = /cong[ée]s?|vacances?|absen/i
 
+/** Noms complets, avec ce que la dictée en fait (« épreuve des forts », « écho 2 stress », « éco cœur »). */
+const ECHO = "[ée]c(?:h?o|hos|hau?d?|ot)"
+const FULL_NAMES: Array<[RegExp, string]> = [
+  [new RegExp(`${START}(?:${ECHO}(?:graphies?)?)\\s+(?:(?:de|du|2|deux|d['’])\\s*)?stress${END}`, "gi"), "Stress"],
+  [new RegExp(`${START}(?:${ECHO}(?:graphies?)?)[\\s-]+(?:(?:de|du)\\s+)?(?:c(?:œ|oe)urs?|ch(?:œ|oe)urs?|cardiaques?)${END}`, "gi"), "ETT"],
+  [new RegExp(`${START}[ée]c(?:h?o|ho-?cardio)graphies?${END}`, "gi"), "ETT"],
+  [new RegExp(`${START}(?:[ée]|)preuves?\\s+(?:d['’]?\\s*efforts?|des?\\s+(?:efforts?|forts?)|deffort)${END}`, "gi"), "EE"],
+]
+
 function fixActivities(text: string): string {
   let out = text
+  for (const [re, to] of FULL_NAMES) out = out.replace(re, `$1${to}`)
   if (HAS_CODE.test(out) && !ABOUT_LEAVE.test(out)) {
     out = out
       .replace(ETT_HEARD, (_w, before: string) => `${before}${/['’]$/.test(before) ? "" : " "}ETT`)

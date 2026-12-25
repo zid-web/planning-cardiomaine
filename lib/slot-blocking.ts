@@ -1099,6 +1099,8 @@ export function canAssignDoctorToSlot(
       if (otherRow === rowKey) continue
       if (periodOfRow(otherRow, day, schedule) === "meta") continue
       if (!doctorOnRow(schedule, otherRow, day, doctorId)) continue
+      // Vacation fermée ce jour : un reste invisible n'occupe pas le médecin
+      if (isSlotClosed(otherRow, day)) continue
       if (!periodsConflict(targetPeriod, periodOfRow(otherRow, day, schedule))) continue
       if (areCompatibleSamePeriod(rowKey, otherRow, compatCtx)) continue
       // Admin assigne une garde : l’IRM fixe cède le créneau (strips le retireront)

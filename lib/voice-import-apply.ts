@@ -6,9 +6,11 @@
  *   automatiques et transmise au solveur comme affectation fixe (« Générer » la respecte) ;
  * - médecin ajouté qu'une règle refuserait (créneau déjà pris, congé…) → ajouté à `forced`
  *   pour que les règles automatiques ne le retirent pas, avec un avertissement explicite ;
+ * - case fermée → jamais remplie : elle est grisée, le médecin y serait invisible et bloqué ;
  * - case vidée par la consigne → `manuallyCleared` : les règles ne la re-remplissent pas.
  */
 import { DAYS } from "@/lib/constants"
+import { closedSlotReason, isCellTemporarilyClosed, isSlotClosed, TEMPORARILY_CLOSED_REASON } from "@/lib/closed-slots"
 import { dateStrForWeekDay } from "@/lib/fixed-assignments"
 import { canAssignDoctorToSlot } from "@/lib/slot-blocking"
 import type { CellData, DoctorVacation, ScheduleData } from "@/lib/types"
@@ -35,6 +37,12 @@ export function finalizeImportedCells(
       const prev = before[row]?.[day]
       const value = (cell.value ?? []) as string[]
       if (sameList(prev?.value as string[] | undefined, value)) continue
+      const newcomers = value.filter((d) => !((prev?.value ?? []) as string[]).includes(d))
+      if (newcomers.length && (isSlotClosed(row, day) || isCellTemporarilyClosed(before, row, day))) {
+        next = { ...next, [row]: { ...next[row], [day]: prev ?? { value: [], type: "empty", status: "validated" } } }
+        warnings.push(`${newcomers.join(", ")} → ${row} (${day.toLowerCase()}) non appliqué : ${closedSlotReason(row, day) ?? TEMPORARILY_CLOSED_REASON}`)
+        continue
+      }
       changedCells += 1
       let nextCell: CellData
       if (value.length === 0) {
