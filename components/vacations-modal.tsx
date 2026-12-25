@@ -13,7 +13,7 @@ import type { DoctorVacation, ScheduleData } from '@/lib/types'
 import { formatDateRange, getVacationDayCount } from '@/lib/vacation-utils'
 import { cn } from '@/lib/utils'
 import { byDoctorCode, formatPersonLabel } from "@/lib/doctor-code"
-import { LeaveCountdown } from '@/components/leave-countdown'
+import { LeaveCapital } from '@/components/leave-capital'
 
 interface VacationsModalProps {
   doctorId?: string
@@ -24,7 +24,7 @@ interface VacationsModalProps {
   onVacationsUpdated?: (next?: DoctorVacation[]) => void | Promise<void>
   showDoctorSelector?: boolean
   isAdmin?: boolean
-  /** Planning par semaine : les congrès inscrits au planning entrent dans le décompte. */
+  /** Planning par semaine : un jour inscrit en congrès n'est pas décompté des congés. */
   weeks?: Record<string, ScheduleData | undefined>
 }
 
@@ -278,7 +278,7 @@ export function VacationsModal({
             </div>
           )}
 
-          <LeaveCountdown vacations={vacations} weeks={weeks} filterDoctor={filterDoctor} currentDoctor={doctorCode} loading={isLoading} />
+          <LeaveCapital vacations={vacations} weeks={weeks} filterDoctor={filterDoctor} currentDoctor={doctorCode} loading={isLoading} isAdmin={isAdmin} />
 
           <div className="flex flex-wrap items-end gap-3">
             <div className="min-w-[180px] flex-1">
