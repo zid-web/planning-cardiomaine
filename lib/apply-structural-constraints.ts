@@ -1039,7 +1039,7 @@ export function applyStructuralConstraints(
       isAbsentOnPlanning(next, "MERCREDI", "O")
     next = applyWednesdayApmCoroRule(next, oAbsentWed)
   }
-  // 11bis-g) Mardi après-midi, semaines paires : EE1 + EE2 = Val + Dr V
+  // 11bis-g) Mardi après-midi, semaines paires : EE1 + EE2 = Val + Dr V proposé (échangeable)
   {
     const tueIso = dateStrForWeekDay(weekKey, "MARDI")
     const vAbsentTue =
