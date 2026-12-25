@@ -5592,6 +5592,7 @@ export function ScheduleApp({
           onClose={() => setVacationsModalOpen(false)}
           onVacationsUpdated={handleVacationsUpdated}
           isAdmin={isAdmin}
+          weeks={fullSchedule}
         />
       </Suspense>
     </div>

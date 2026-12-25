@@ -9,10 +9,11 @@ import {
   updateVacation,
 } from '@/app/actions/vacation-actions'
 import { DOCTOR_COLORS, DOCTOR_METADATA, DOCTORS } from '@/lib/constants'
-import type { DoctorVacation } from '@/lib/types'
+import type { DoctorVacation, ScheduleData } from '@/lib/types'
 import { formatDateRange, getVacationDayCount } from '@/lib/vacation-utils'
 import { cn } from '@/lib/utils'
 import { byDoctorCode, formatPersonLabel } from "@/lib/doctor-code"
+import { LeaveCountdown } from '@/components/leave-countdown'
 
 interface VacationsModalProps {
   doctorId?: string
@@ -23,6 +24,8 @@ interface VacationsModalProps {
   onVacationsUpdated?: (next?: DoctorVacation[]) => void | Promise<void>
   showDoctorSelector?: boolean
   isAdmin?: boolean
+  /** Planning par semaine : les congrès inscrits au planning entrent dans le décompte. */
+  weeks?: Record<string, ScheduleData | undefined>
 }
 
 type FormMode = 'idle' | 'create' | 'edit'
@@ -54,6 +57,7 @@ export function VacationsModal({
   onClose,
   onVacationsUpdated,
   isAdmin = false,
+  weeks,
 }: VacationsModalProps) {
   const [vacations, setVacations] = useState<DoctorVacation[]>([])
   const [filterDoctor, setFilterDoctor] = useState<string>('all')
@@ -392,6 +396,8 @@ export function VacationsModal({
               </div>
             </div>
           )}
+
+          <LeaveCountdown vacations={vacations} weeks={weeks} filterDoctor={filterDoctor} />
 
           <div>
             <div className="mb-2 flex items-center justify-between">
