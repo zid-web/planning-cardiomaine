@@ -24,6 +24,31 @@ const cases: Array<[string, string]> = [
   ["mets baie comme Bernard en visite mardi", "mets B en visite mardi"],
   ["mets pays comme Bernard en visite mardi", "mets B en visite mardi"],
   ["mets véro en stress lundi", "mets Véro en stress lundi"],
+  // ETT et EE tels que la dictée les écrit
+  ["mets B en été mardi matin", "mets B en ETT mardi matin"],
+  ["mets baie en été thé mardi", "mets B en ETT mardi"],
+  ["mets B en eté té salle 2", "mets B en ETT salle 2"],
+  ["mets B en et tété mardi", "mets B en ETT mardi"],
+  ["mets B en hôtété salle un mardi", "mets B en ETT salle 1 mardi"],
+  ["mets B en EDT salle deux mardi", "mets B en ETT salle 2 mardi"],
+  ["retire baie de l'été mardi", "retire B de l'ETT mardi"],
+  ["B est en été salle 1 lundi", "B est en ETT salle 1 lundi"],
+  ["mets B en eux mardi matin", "mets B en EE mardi matin"],
+  ["mets B en œufs un mardi", "mets B en EE 1 mardi"],
+  ["mets B en œufs œufs deux mardi", "mets B en EE 2 mardi"],
+  ["mets B en heu heu mardi", "mets B en EE mardi"],
+  ["mets B en 2 e mardi", "mets B en EE mardi"],
+  ["mets B en 2e mardi", "mets B en EE mardi"],
+  ["mets B en e1 mardi", "mets B en EE1 mardi"],
+  ["mets B en E E un mardi", "mets B en EE 1 mardi"],
+  // … et les mêmes mots dans leur sens courant
+  ["S est en congés cet été", "S est en congés cet été"],
+  ["S est en congés en été", "S est en congés en été"],
+  ["cet été T est de garde mardi", "cet été T est de garde mardi"],
+  ["B a été de garde mardi", "B a été de garde mardi"],
+  ["mets B en visite en 2027", "mets B en visite en 2027"],
+  ["mets B et S avec eux mardi", "mets B et S avec eux mardi"],
+  ["retire B de l'ETT un mardi sur deux", "retire B de l'ETT un mardi sur deux"],
   // Phrases normales : inchangées
   ["mets à la garde de mardi le docteur S", "mets à la garde de mardi le docteur S"],
   ["retire des gardes le docteur S", "retire des gardes le docteur S"],
@@ -49,9 +74,14 @@ assert.equal(
   "retire B de la visite",
 )
 
+assert.equal(pickTranscript(["mets B en étang mardi", "mets P en ETT mardi", "mets B en ETT mardi"]), "mets B en ETT mardi")
+assert.equal(pickTranscript(["mets B en étang mardi", "mets P en ETT mardi"]), "mets B en étang mardi", "jamais un autre médecin")
+
 const local = (t: string) => parseVoiceCommandLocally(t, "2026-12-24", DOCTORS, "2027-01-25")
 assert.equal(local("mets baie en visite mardi")?.doctor_in, "B")
 assert.equal(local("T est d'astreinte mardi")?.doctor_in, "T", "« d' » n'est pas D")
 assert.equal(local("T a la garde mardi")?.doctor_in, "T")
 assert.equal(local("il y a une garde mardi"), null)
+assert.equal(local("mets baie en été salle deux mardi matin")?.activity, "ETT salle 2")
+assert.equal(local("mets baie en eux deux mardi matin")?.activity, "EE2")
 console.log("dictation OK")
