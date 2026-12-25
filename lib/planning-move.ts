@@ -3,6 +3,7 @@
  * Mêmes règles que la saisie manuelle (`canAssignDoctor`) : un déplacement interdit est refusé
  * avec son motif, et l'admin peut le forcer sauf en cas de congé.
  */
+import { noteRemovedDoctors } from "@/lib/cleared-cells"
 import { canAssignDoctor } from "@/lib/assignment-validation"
 import { twinCoroAtlRow } from "@/lib/apply-structural-constraints"
 import { isListedDoctor } from "@/lib/doctor-code"
@@ -73,7 +74,7 @@ function addDoctor(cell: CellData, doctor: string, status: CellData["status"], f
 
 /** Écrit une case, son jumeau Coro/ATL et les ½ repos de garde qui en dépendent. */
 export function writeCell(schedule: ScheduleData, { row, day }: CellRef, cell: CellData): ScheduleData {
-  const next = cell.value.length ? { ...cell, manualAssignment: true } : { ...cell, manualAssignment: false }
+  const next = noteRemovedDoctors(schedule[row]?.[day], { ...cell, manualAssignment: cell.value.length > 0 })
   let out: ScheduleData = { ...schedule, [row]: { ...(schedule[row] || {}), [day]: next } }
   const twin = twinCoroAtlRow(row, day)
   if (twin && out[twin]) out = { ...out, [twin]: { ...out[twin], [day]: { ...next } } }

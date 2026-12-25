@@ -10,6 +10,7 @@
  * - case vidée par la consigne → `manuallyCleared` : les règles ne la re-remplissent pas.
  */
 import { DAYS } from "@/lib/constants"
+import { noteRemovedDoctors } from "@/lib/cleared-cells"
 import { closedSlotReason, isCellTemporarilyClosed, isSlotClosed, TEMPORARILY_CLOSED_REASON } from "@/lib/closed-slots"
 import { dateStrForWeekDay } from "@/lib/fixed-assignments"
 import { canAssignDoctorToSlot } from "@/lib/slot-blocking"
@@ -73,7 +74,7 @@ export function finalizeImportedCells(
           forced: forced.size ? Array.from(forced) : undefined,
         }
       }
-      next = { ...next, [row]: { ...next[row], [day]: nextCell } }
+      next = { ...next, [row]: { ...next[row], [day]: noteRemovedDoctors(prev, nextCell) } }
     }
   }
   return { schedule: next, warnings, changedCells }

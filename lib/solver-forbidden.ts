@@ -70,7 +70,9 @@ export function buildForbiddenAssignments(
       const present = new Set((base[row]?.[day]?.value ?? []) as string[])
       for (const doc of SOLVER_DOCTORS) {
         if (present.has(doc)) continue // déjà saisi dans la case : c'est `fixed_assignments`
-        const res = canAssignDoctorToSlot(doc, date, row, day, base, vacations, ctx)
+        const res = base[row]?.[day]?.removedDoctors?.includes(doc)
+          ? { allowed: false, reason: "retiré de cette case par l'admin" }
+          : canAssignDoctorToSlot(doc, date, row, day, base, vacations, ctx)
         if (res.allowed) continue
         ;((forbidden[row] ??= {})[day] ??= []).push(doc)
         reasons[`${row}|${day}|${doc}`] = res.reason ?? "interdit par les règles de l'appli"

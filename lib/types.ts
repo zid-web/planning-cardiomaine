@@ -15,6 +15,10 @@ export type CellData = {
    * volontairement" (doit rester vide). Confirmé utilisateur 31/07/2026.
    */
   manuallyCleared?: boolean
+  /** Médecins retirés de cette case par un admin : « Générer » ne les y repropose pas. */
+  removedDoctors?: string[]
+  /** Proposition posée sur une case vidée à la main : effacée, la case redevient « vidée ». */
+  clearedBefore?: boolean
   /**
    * Case **fermée temporairement** par un admin (modale « Modifier l'affectation ») :
    * affichée « Fermée » d'une couleur distincte, jamais assignable ni proposée par le

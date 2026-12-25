@@ -1,3 +1,4 @@
+import { isProposableClearedCell } from "@/lib/cleared-cells";
 import { activityRows } from "@/lib/voice-activity";
 import { DAYS, DOCTOR_METADATA, DOCTORS } from "@/lib/constants";
 import { isListedDoctor } from "@/lib/doctor-code";
@@ -546,14 +547,16 @@ export function mergeSolverWeekIntoExisting(
       for (const day of DAYS) {
         const genCell = generatedRow[day];
         if (!genCell) continue;
-        const genVals = Array.isArray(genCell.value) ? genCell.value : [];
-        if (!genVals.length) continue;
         const existingCell = existingRow[day];
+        // Case vidée par l'admin : proposition possible, sauf les médecins qu'il en a retirés
+        const reopened = isProposableClearedCell(rowKey, existingCell);
+        const genVals = (Array.isArray(genCell.value) ? genCell.value : []).filter(
+          (d) => !(reopened && existingCell?.removedDoctors?.includes(d)),
+        );
+        if (!genVals.length) continue;
         // Case fermée temporairement par l'admin : jamais de proposition
         if (existingCell?.closed) continue;
         const existingVals = Array.isArray(existingCell?.value) ? existingCell.value : [];
-        // Case vidée par l'admin (retrait dicté ou manuel) : elle reste vide
-        if (existingCell?.manuallyCleared && existingVals.length === 0) continue;
         const existingListed = existingVals.filter(
           (d) => Boolean(d) && isListedDoctor(d) && !NURSES.has(d),
         );
@@ -584,7 +587,8 @@ export function mergeSolverWeekIntoExisting(
           value: merged.value,
           remplacant: merged.remplacant,
           type: "doctor",
-          status: genCell.status === "validated" ? "validated" : "pending",
+          status: genCell.status === "validated" && !reopened ? "validated" : "pending",
+          ...(reopened ? { manuallyCleared: false } : {}),
           // Une proposition n'est pas une saisie : ne pas hériter d'une ancienne marque
           // `manualAssignment` restée sur la case (sinon « Effacer » la croyait manuelle — S45).
           manualAssignment: genCell.status === "validated" ? existingCell?.manualAssignment : false,
@@ -603,6 +607,11 @@ export function mergeSolverWeekIntoExisting(
         Array.isArray(existingCell?.value) && existingCell.value.length > 0;
       if (!hasExisting && !existingCell?.closed && generatedRow[day]) {
         const gen = generatedRow[day];
+        if (existingCell?.manuallyCleared) {
+          // Vidée par l'admin : ½ off et congés le restent, et un médecin retiré ne revient pas
+          if (!isProposableClearedCell(rowKey, existingCell)) continue;
+          if ((gen.value ?? []).some((d) => existingCell.removedDoctors?.includes(d))) continue;
+        }
         mergedRow[day] = {
           ...gen,
           status: gen.status === "validated" ? "validated" : "pending",

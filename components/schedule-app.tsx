@@ -61,6 +61,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { CardiomaineMark } from "@/components/brand/cardiomaine-mark"
 import { LiveClock } from "@/components/live-clock"
 import { LearnMoreModal } from "@/components/learn-more-modal"
+import { noteRemovedDoctors, openClearedCells, settleClearedCells } from "@/lib/cleared-cells"
 import { finalizeImportedCells } from "@/lib/voice-import-apply"
 import type { CellData, FullSchedule, ScheduleData } from "@/lib/types"
 import { ACTIVITY_ICONS, DAYS, DOCTOR_COLORS, DOCTORS } from "@/lib/constants"
@@ -884,12 +885,13 @@ export function ScheduleApp({
     // connaît pas ces règles fines. Ne touche jamais une case déjà remplie
     // manuellement (voir lib/clinical-rotation-diversity.ts).
     mergedWeekSchedule = applyClinicalRotationRules(
-      mergedWeekSchedule,
+      openClearedCells(mergedWeekSchedule),
       currentWeekKey,
       vacations,
       buildPatternStatsFromFull(fullScheduleRef.current, currentWeekKey),
       { previousSundayGuardDoctor },
     )
+    mergedWeekSchedule = settleClearedCells(fullSchedule[currentWeekKey], mergedWeekSchedule)
 
     const updatedFullSchedule = { ...fullSchedule, [currentWeekKey]: mergedWeekSchedule }
     setFullSchedule(updatedFullSchedule)
@@ -1003,9 +1005,10 @@ export function ScheduleApp({
         previousSundayGuardDoctor: sunday,
         isFreshWeek: !existing,
       })
-      merged = applyClinicalRotationRules(merged, wk, vacations, buildPatternStatsFromFull(fullScheduleRef.current, wk), {
+      merged = applyClinicalRotationRules(openClearedCells(merged), wk, vacations, buildPatternStatsFromFull(fullScheduleRef.current, wk), {
         previousSundayGuardDoctor: sunday,
       })
+      merged = settleClearedCells(existing, merged)
 
       const saved = await saveScheduleToDb(wk, merged, currentUser || "unknown", { source: "solver" })
       if (saved?.error) return { ok: false, error: saved.error, before }
@@ -1417,20 +1420,20 @@ export function ScheduleApp({
     })
     const prevCell: CellData = base[row]?.[day] ?? { value: [], type: "empty", status: "validated" }
     const newStatus = adminEditsAreValidated(currentUser) ? "validated" : "pending"
-    const nextCell: CellData = {
+    const nextCell: CellData = noteRemovedDoctors(prevCell, {
       ...prevCell,
       value: doctors,
       type: doctors.length ? "doctor" : "empty",
       status: newStatus,
       remplacant: prevCell.remplacant && doctors.includes(prevCell.remplacant) ? prevCell.remplacant : undefined,
-      // Saisie admin : protégée des remplissages ; case vidée : jamais re-remplie
+      // Saisie admin : protégée des remplissages ; case vidée : seul « Générer » peut y proposer
       manualAssignment: doctors.length > 0,
       manuallyCleared: doctors.length === 0,
       request:
         newStatus === "pending"
           ? { requester: currentUser, status: "pending", timestamp: Date.now() }
           : undefined,
-    }
+    })
     let nextWeek: ScheduleData = { ...base, [row]: { ...(base[row] || {}), [day]: nextCell } }
     const updates: Array<{ weekKey: string; data: ScheduleData; source: ScheduleSaveSource }> = []
 
@@ -1982,6 +1985,8 @@ export function ScheduleApp({
       // future proposition du solveur pour une saisie manuelle).
       nextCell = { ...nextCell, manualAssignment: false }
     }
+    // Médecin retiré : « Générer » ne le reproposera pas dans cette case
+    nextCell = noteRemovedDoctors(prevCell, nextCell)
     let newSchedule: ScheduleData = {
       ...baseSched,
       [row]: {
