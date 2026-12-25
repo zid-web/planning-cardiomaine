@@ -1,5 +1,6 @@
 "use server";
 
+import { isListedDoctor } from "@/lib/doctor-code"
 import { parseISO, subDays } from "date-fns";
 import { createClient } from "@/lib/supabase/server";
 import { getAdminCaller } from "@/lib/server-auth";
@@ -429,12 +430,16 @@ export async function generateGuardsViaAPI(
         end_date: v.end_date,
         reason: v.reason || "congé",
       })),
-      congres: congres.map((c) => ({
-        doctor_id: c.doctor_id,
-        start_date: c.start_date,
-        end_date: c.end_date,
-        type: c.type || "congrès",
-      })),
+      // Table des congrès + case « Congrès » du planning (absence, comme un congé)
+      congres: [
+        ...congres.map((c) => ({
+          doctor_id: c.doctor_id,
+          start_date: c.start_date,
+          end_date: c.end_date,
+          type: c.type || "congrès",
+        })),
+        ...congresFromPlanning(currentWeekKey, currentScheduleForPrefs),
+      ],
       // L'interne I n'est jamais proposé par le solveur : il ne fait pas de garde de nuit
       // (Garde Matin uniquement, associé à un médecin, saisie manuelle).
       medecins: doctors.filter((doc) => doc.id !== "I").map((doc) => ({
@@ -753,6 +758,16 @@ export async function recordLastComboGardeFromSchedule(
     console.warn("[recordLastComboGardeFromSchedule]", err)
     return { ok: false }
   }
+}
+
+function congresFromPlanning(weekKey: string, schedule: ScheduleData | undefined) {
+  return DAYS.flatMap((day) => {
+    const date = dateStrForWeekDay(weekKey, day)
+    if (!date) return []
+    return (schedule?.["Congrès"]?.[day]?.value ?? [])
+      .filter(isListedDoctor)
+      .map((doctor_id) => ({ doctor_id, start_date: date, end_date: date, type: "congrès" }))
+  })
 }
 
 /**

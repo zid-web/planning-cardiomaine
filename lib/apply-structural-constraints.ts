@@ -1,3 +1,4 @@
+import { isAbsentOnPlanning } from "@/lib/absence-rows"
 import { applyEntreesPssRules } from "@/lib/entrees-pss"
 import { restoreForcedAssignments } from "@/lib/forced-assignments"
 import { applyWednesdayApmCoroRule } from "@/lib/coro-wednesday"
@@ -245,10 +246,7 @@ function isDoctorPresentAllWeek(
   weekKey?: string,
 ): boolean {
   for (const day of DAYS) {
-    const conges = schedule["Congés"]?.[day]?.value || []
-    if (conges.includes(doctorId)) return false
-    const legacy = schedule["Vacances"]?.[day]?.value || []
-    if (legacy.includes(doctorId)) return false
+    if (isAbsentOnPlanning(schedule, day, doctorId)) return false
     if (weekKey) {
       const dateStr = dateStrForWeekDay(weekKey, day)
       if (dateStr && isDoctorOnVacationForFixed(doctorId, dateStr, vacations)) {
@@ -1038,7 +1036,7 @@ export function applyStructuralConstraints(
     const wedIso = dateStrForWeekDay(weekKey, "MERCREDI")
     const oAbsentWed =
       Boolean(wedIso && isDoctorUnavailable("O", wedIso, vacations)) ||
-      ((next["Congés"]?.MERCREDI?.value ?? []) as string[]).includes("O")
+      isAbsentOnPlanning(next, "MERCREDI", "O")
     next = applyWednesdayApmCoroRule(next, oAbsentWed)
   }
   // 11bis-g) Mardi après-midi, semaines paires : EE1 + EE2 = Val + Dr V
@@ -1046,7 +1044,7 @@ export function applyStructuralConstraints(
     const tueIso = dateStrForWeekDay(weekKey, "MARDI")
     const vAbsentTue =
       Boolean(tueIso && isDoctorUnavailable(TUESDAY_EE_DOCTOR, tueIso, vacations)) ||
-      ((next["Congés"]?.MARDI?.value ?? []) as string[]).includes(TUESDAY_EE_DOCTOR)
+      isAbsentOnPlanning(next, "MARDI", TUESDAY_EE_DOCTOR)
     next = applyTuesdayEeVRule(next, weekKey, vAbsentTue)
   }
 

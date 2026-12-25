@@ -16,6 +16,7 @@
  * Cases fermées (`lib/closed-slots.ts`) : Stress Ven apm, EE1 matin sauf jeudi.
  */
 
+import { isAbsenceRow, isAbsentOnPlanning } from "@/lib/absence-rows"
 import { NCT_DOCTORS } from "@/lib/nct-calendar"
 import { DAYS } from "@/lib/constants"
 import { isListedDoctor } from "@/lib/doctor-code"
@@ -548,7 +549,7 @@ export function isEttTesseSlotClosed(
   // Val déjà posée sur la case : la vacation a bien lieu.
   if (doctorOnRow(schedule, rowKey, day, ETT_TESSE_NURSE)) return false
 
-  if (doctorOnRow(schedule, "Congés", day, ETT_TESSE_NURSE)) return true
+  if (isAbsentOnPlanning(schedule, day, ETT_TESSE_NURSE)) return true
   const period = periodOfRow(rowKey, day, schedule)
   const halfDayOffRow = period === "matin" ? HALF_DAY_OFF_MATIN_ROW : HALF_DAY_OFF_APM_ROW
   if (doctorOnRow(schedule, halfDayOffRow, day, ETT_TESSE_NURSE)) return true
@@ -654,6 +655,11 @@ export function canAssignDoctorToSlot(
     return { allowed: false, reason: "Pas de vacation NCT ce jour dans le calendrier NCT." }
   }
 
+  // A ne fait jamais de Stress (consigne 25/12/2026).
+  if (doctorId === "A" && rowKey.includes("Stress")) {
+    return { allowed: false, reason: "A ne fait jamais de Stress." }
+  }
+
   // O ne fait jamais d'ETT (consigne utilisateur).
   if (doctorId === "O" && rowKey.includes("ETT")) {
     return { allowed: false, reason: "O ne fait jamais d'ETT." }
@@ -721,7 +727,7 @@ export function canAssignDoctorToSlot(
   if (day === "MARDI" && rowKey.startsWith("Apm - ")) {
     const vAbsent =
       isDoctorUnavailable(TUESDAY_EE_DOCTOR, dateStr, vacations) ||
-      doctorOnRow(schedule, "Congés", day, TUESDAY_EE_DOCTOR)
+      isAbsentOnPlanning(schedule, day, TUESDAY_EE_DOCTOR)
     const tueEe = tuesdayEeVRefusal(doctorId, rowKey, day, dateStr, vAbsent)
     if (tueEe) return { allowed: false, reason: tueEe }
   }
@@ -753,8 +759,7 @@ export function canAssignDoctorToSlot(
     if (isCoroOrAtl) {
       if (["M", "O", "W"].includes(doctorId)) {
         const isVac = (doc: string, d: string) => {
-          const vals = schedule["Congés"]?.[d]?.value || []
-          return vals.includes(doc)
+          return isAbsentOnPlanning(schedule, d, doc)
         }
         const all3Present = ["M", "O", "W"].every((doc) => !isVac(doc, prevDay) && !isVac(doc, day))
         if (all3Present) {
@@ -946,7 +951,7 @@ export function canAssignDoctorToSlot(
     // Mercredi après-midi : M / W seulement si O est en congé (consigne 12/2026)
     const oAbsentWed =
       day === "MERCREDI" &&
-      (isDoctorUnavailable("O", dateStr, vacations) || doctorOnRow(schedule, "Congés", day, "O"))
+      (isDoctorUnavailable("O", dateStr, vacations) || isAbsentOnPlanning(schedule, day, "O"))
     const wedRefusal = wednesdayApmCoroRefusal(doctorId, rowKey, day, oAbsentWed)
     if (wedRefusal) return { allowed: false, reason: wedRefusal }
     // Salle de coro en maintenance sur cette période (bug corrigé le
@@ -972,7 +977,7 @@ export function canAssignDoctorToSlot(
     return { allowed: true }
   }
 
-  if (rowKey === "Congés" || rowKey === "Vacances") {
+  if (isAbsenceRow(rowKey)) {
     return { allowed: true }
   }
   if (isDoctorUnavailable(doctorId, dateStr, vacations)) {
@@ -980,6 +985,9 @@ export function canAssignDoctorToSlot(
       allowed: false,
       reason: `${doctorId} est en congés ce jour — assignation impossible.`,
     }
+  }
+  if (doctorOnRow(schedule, "Congrès", day, doctorId)) {
+    return { allowed: false, reason: `${doctorId} est en congrès ce jour — assignation impossible.` }
   }
   // Note: la ligne Congés est reconstruite depuis doctor_vacations ; on ne bloque
   // plus sur une case Congés orpheline (sinon S reste inutilisable après modification).
@@ -1284,9 +1292,9 @@ export function applySlotBlockingStrips(schedule: ScheduleData): ScheduleData {
         }
       }
 
-      if (doctorOnRow(next, "Congés", day, doctorId)) {
+      if (isAbsentOnPlanning(next, day, doctorId)) {
         for (const row of Object.keys(next)) {
-          if (row === "Congés" || row === "Vacances" || row === "Notes du jour") continue
+          if (isAbsenceRow(row) || row === "Notes du jour") continue
           next = stripDoctorFromRow(next, row, day, doctorId)
         }
       }

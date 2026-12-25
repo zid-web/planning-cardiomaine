@@ -42,7 +42,7 @@ export function canAssignDoctor(
   reason?: string
 } {
   // La ligne Congés est l’emplacement prévu pour un médecin en vacances
-  if (activity === 'Congés' || activity === 'Vacances') {
+  if (activity === 'Congés' || activity === 'Vacances' || activity === 'Congrès') {
     return { allowed: true }
   }
 
@@ -95,7 +95,7 @@ export function detectConflict(
   hasConflict: boolean
   message?: string
 } {
-  if (activity === 'Congés' || activity === 'Vacances') {
+  if (activity === 'Congés' || activity === 'Vacances' || activity === 'Congrès') {
     return { hasConflict: false }
   }
 

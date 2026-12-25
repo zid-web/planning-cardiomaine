@@ -44,8 +44,8 @@ export const DOC022_CLINICAL_ELIGIBILITY = {
   echo: ["A", "H", "W", "B", "Z", "K", "P", "R", "G", "S", "M", "V"], // O ne fait jamais d'ETT
   /** Épreuve d’effort */
   ee: ["A", "H", "W", "B", "O", "T", "Z", "K", "U", "V", "G", "S", "M", "R"],
-  /** Echo de stress / EDS — W non éligible ; D = externe jeudi (règle fixe) */
-  stress: ["A", "H", "B", "Z", "K", "G", "S", "D"],
+  /** Echo de stress / EDS — A et W non éligibles ; D = externe jeudi (règle fixe) */
+  stress: ["H", "B", "Z", "K", "G", "S", "D"],
   /** ETO */
   eto: ["H", "Z", "G"],
   /** CORO / angioplastie (salle) — pas CH */

@@ -15,6 +15,7 @@
  *    quand une infirmière est posée seule sur Stress/EE (voir `nurse-rules.ts`).
  */
 
+import { isAbsentOnPlanning } from "@/lib/absence-rows"
 import { DAYS } from "@/lib/constants"
 import { isDoctorOnVacationForFixed } from "@/lib/fixed-assignments"
 import type { HistoricalPatternsPayload } from "@/lib/pattern-analysis"
@@ -140,8 +141,7 @@ export function isPreferenceActive(
   if (dateStr && isDoctorOnVacationForFixed(pref.doctor, dateStr, ctx.vacations || [])) {
     return false
   }
-  const conges = ctx.schedule?.["Congés"]?.[pref.day]?.value || []
-  if (conges.includes(pref.doctor)) return false
+  if (isAbsentOnPlanning(ctx.schedule, pref.day, pref.doctor)) return false
 
   if (pref.notAfterNightGuard && isDayAfterNightGuard(ctx.schedule, pref.day, pref.doctor)) {
     return false

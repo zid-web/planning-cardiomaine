@@ -1,5 +1,7 @@
 "use client"
 
+import { relocateDisplacedProposals } from "@/lib/clinical-priority"
+import { absentOnPlanning, isAbsenceRow } from "@/lib/absence-rows"
 import React, { useState, useMemo, useCallback, useEffect, useDeferredValue, lazy, Suspense } from "react"
 import { useRouter } from "next/navigation"
 import { useTheme } from "next-themes"
@@ -2120,7 +2122,23 @@ export function ScheduleApp({
       )
       return
     }
+    // Médecin délogé d'une proposition par la saisie : reproposé sur une vacation vacante
+    const relocation = relocateDisplacedProposals(
+      schedule,
+      newSchedule,
+      weekKey,
+      vacations,
+      buildPatternStatsFromFull(fullScheduleRef.current, weekKey),
+      { previousSundayGuardDoctor },
+    )
+    newSchedule = relocation.schedule
     if (postProcess) newSchedule = postProcess(newSchedule)
+    for (const m of relocation.moved) {
+      toast.info(`${m.doctor} reproposé sur ${m.to} (${m.day.toLowerCase()})`)
+    }
+    for (const u of relocation.unplaced) {
+      toast.info(`${u.doctor} retiré de ${u.from} (${u.day.toLowerCase()}) : aucune vacation vacante compatible`)
+    }
     void updateSchedule(newSchedule)
   }
 
@@ -2349,9 +2367,9 @@ export function ScheduleApp({
 
     const newStatus = adminEditsAreValidated(currentUser) ? "validated" : "pending"
     patchSelectedCell((cell) => {
-      const congesToday = schedule["Congés"]?.[selectedCell.day]?.value || []
+      const absentToday = isAbsenceRow(selectedCell.row) ? [] : absentOnPlanning(schedule, selectedCell.day)
       let base = [...(cell.value || [])].filter((d) => {
-        if (congesToday.includes(d)) return false
+        if (absentToday.includes(d)) return false
         if (dateStr && isDoctorUnavailable(d, dateStr, vacations)) return false
         return true
       })

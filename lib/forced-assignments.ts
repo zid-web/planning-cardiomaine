@@ -9,13 +9,14 @@
  * l'admin le retire lui-même de la case (il disparaît alors aussi de `forced`).
  */
 
+import { isAbsentOnPlanning } from "@/lib/absence-rows"
 import { DAYS } from "@/lib/constants"
 import { isSlotClosed } from "@/lib/closed-slots"
 import { dateStrForWeekDay, isDoctorOnVacationForFixed } from "@/lib/fixed-assignments"
 import { holidayNameForWeekDay, isHolidayClosedSlot } from "@/lib/holiday-closed"
 import type { DoctorVacation, ScheduleData } from "@/lib/types"
 
-/** Le médecin est-il en congé ce jour (table des congés ou ligne Congés) ? Seul cas non forçable. */
+/** Le médecin est-il en congé ce jour (table des congés, ligne Congés ou Congrès) ? Seul cas non forçable. */
 export function isOnLeave(
   schedule: ScheduleData | undefined,
   doctor: string,
@@ -23,7 +24,7 @@ export function isOnLeave(
   dateStr: string | null | undefined,
   vacations: DoctorVacation[],
 ): boolean {
-  if (((schedule?.["Congés"]?.[day]?.value ?? []) as string[]).includes(doctor)) return true
+  if (isAbsentOnPlanning(schedule, day, doctor)) return true
   return Boolean(dateStr && isDoctorOnVacationForFixed(doctor, dateStr, vacations))
 }
 

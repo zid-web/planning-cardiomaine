@@ -11,6 +11,7 @@
  * - Propositions injectées en statut `pending` (admin peut modifier).
  */
 
+import { isAbsentOnPlanning } from "@/lib/absence-rows"
 import type { DoctorVacation, ScheduleData } from "@/lib/types"
 import { dateStrForWeekDay } from "@/lib/fixed-assignments"
 import { parseISO, isBefore, isAfter } from "date-fns"
@@ -80,9 +81,8 @@ function isDoctorAbsentForCoro(
     return !isBefore(check, start) && !isAfter(check, end)
   })) return true
 
-  // Ligne Congés dans le planning (signal UI)
-  const congesRow = schedule["Congés"]?.[dayName]?.value || []
-  return congesRow.includes(doc)
+  // Lignes Congés / Congrès du planning
+  return isAbsentOnPlanning(schedule, dayName, doc)
 }
 
 /**
