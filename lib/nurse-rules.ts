@@ -127,7 +127,7 @@ export type ValFixedSlot = { row: string; day: string; slot: "matin" | "am" }
  * (Véro absente) ; semaine **paire** = Val absente (Véro présente).
  *
  * Semaine paire : Lun absence fixe ; Mar ETT Tessé matin + EE1 et EE2 am
- * avec le Dr V (consigne 12/2026, voir lib/tuesday-ee-v.ts) ;
+ * avec le Dr V proposé par défaut, échangeable (lib/tuesday-ee-v.ts) ;
  * Mer ETT Tessé matin + ETT2 am ; Jeu EE1 + EE2 matin + Stress am (consigne 17/12/2026) ;
  * Ven ETT2 matin, absence fixe am.
  * Val est à l'ETT Tessé les mardis et mercredis matin dans les deux parités
