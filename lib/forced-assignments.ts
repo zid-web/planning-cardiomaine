@@ -4,11 +4,13 @@
  * sauf s'il est en congé. Le médecin forcé est noté dans `CellData.forced` pour que les règles
  * automatiques (strips de créneau, ½ journée off, couplages…) ne le retirent pas ensuite.
  *
- * Il reste retiré : en congé, un jour férié (activités fermées sauf ATL / gardes), ou quand
+ * Il reste retiré : dans une vacation fermée ce jour-là (case grisée : invisible, il bloquerait
+ * son créneau — H en EE1 mardi matin, 29/12/2026), en congé, un jour férié (activités fermées sauf ATL / gardes), ou quand
  * l'admin le retire lui-même de la case (il disparaît alors aussi de `forced`).
  */
 
 import { DAYS } from "@/lib/constants"
+import { isSlotClosed } from "@/lib/closed-slots"
 import { dateStrForWeekDay, isDoctorOnVacationForFixed } from "@/lib/fixed-assignments"
 import { holidayNameForWeekDay, isHolidayClosedSlot } from "@/lib/holiday-closed"
 import type { DoctorVacation, ScheduleData } from "@/lib/types"
@@ -42,8 +44,8 @@ export function restoreForcedAssignments(
       const forced = (src?.forced ?? []).filter((d) => ((src?.value ?? []) as string[]).includes(d))
       if (!src?.forced?.length && !forced.length) continue
       const dateStr = dateStrForWeekDay(weekKey, day)
-      const holidayClosed = isHolidayClosedSlot(row, holidayNameForWeekDay(weekKey, day))
-      const keep = forced.filter((d) => !holidayClosed && !isOnLeave(next, d, day, dateStr, vacations))
+      const closed = isSlotClosed(row, day) || isHolidayClosedSlot(row, holidayNameForWeekDay(weekKey, day))
+      const keep = forced.filter((d) => !closed && !isOnLeave(next, d, day, dateStr, vacations))
       const cell = next[row]?.[day]
       if (!cell) continue
       const value = ((cell.value ?? []) as string[]).slice()

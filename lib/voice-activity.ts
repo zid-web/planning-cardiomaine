@@ -1,3 +1,6 @@
+import { isSlotClosed } from "@/lib/closed-slots"
+import { DAYS } from "@/lib/constants"
+
 /**
  * Activité nommée dans une consigne (« LFB », « Cs PSS », « visite »…) → lignes du planning.
  * Le texte de l'admin fait foi : une activité devinée par l'interprète (« garde de nuit » à la
@@ -79,7 +82,13 @@ type Reconcilable = {
   confidence?: string
   /** Faux quand la consigne ne dit ni matin, ni après-midi, ni nuit : le créneau reçu est supposé. */
   slot_stated?: boolean
+  slot?: string | null
+  date?: string
 }
+
+/** « EE » dit sans numéro : EE1 n'ouvre le matin que le jeudi, les autres matins c'est EE2. */
+const eeRoomClosed = (cmd: Reconcilable) =>
+  cmd.slot === "matin" && Boolean(cmd.date) && isSlotClosed("Matin - EE1", DAYS[(new Date(`${cmd.date}T12:00:00Z`).getUTCDay() + 6) % 7])
 
 const NOT_A_ROW = /^(vacances|conges?|congres|absence)$/
 
@@ -96,6 +105,7 @@ export function reconcileActivities<T extends Reconcilable>(text: string, comman
     if (type === "assignment" && NOT_A_ROW.test(fold(cmd.activity || ""))) return { ...cmd, slot_stated }
     const said = mentioned.find((m) => covers(m, codes[i]))
     // « retire S de l'ETT » : la salle n'est pas dite, on cherche dans les deux
+    if (said === "EE" && type === "assignment" && codes[i] === "EE1" && eeRoomClosed(cmd)) return { ...cmd, slot_stated, activity: "EE2" }
     if (said) return { ...cmd, slot_stated, ...(type === "removal" ? { activity: said } : {}) }
     const candidates = unclaimed.length ? unclaimed : mentioned
     if (candidates.length === 1) return { ...cmd, slot_stated, activity: candidates[0] }

@@ -1,3 +1,5 @@
+import { mentionedActivities } from "@/lib/voice-activity"
+
 /**
  * Dictée : le navigateur transcrit une lettre isolée par un mot (« B » → « baie », « G » → « j'ai »,
  * « O » → « eau »). Le texte est corrigé avant d'être montré à l'admin puis interprété.
@@ -53,6 +55,9 @@ const CONTEXT: Record<string, string[]> = {
   W: ["w"],
 }
 
+/** « E » prononcé « euh », tel que la dictée l'écrit. */
+const E = "(?:e|é|eux|euh|heu|eu|œufs?|oeufs?)"
+
 /** Sigles épelés : regroupés d'abord, sinon « l f b » donnerait le médecin B. */
 const ACRONYMS: Array<[RegExp, string]> = [
   ["(?:l|elle|elles|aile|ailes)[\\s.-]*(?:f|ef|effe|effes|effet)[\\s.-]*(?:b|bé|bée|baie|baies|bébé)", "LFB"],
@@ -61,8 +66,9 @@ const ACRONYMS: Array<[RegExp, string]> = [
   ["(?:n|haine|enne)[\\s.-]+(?:c|cé|ses|c'est)[\\s.-]*(?:t|té|thé)", "NCT"],
   ["(?:i|hi)[\\s.-]+(?:r|air|erre)[\\s.-]*(?:m|aime|emme)", "IRM"],
   ["(?:a|à|ah)[\\s.-]+(?:t|té|thé)[\\s.-]*(?:l|elle)", "ATL"],
-  ["(?:e|eux|euh)[\\s.-]+(?:t|té|thé)[\\s.-]*(?:t|té|thé)", "ETT"],
-  ["(?:e|eux|euh)[\\s.-]+(?:e|eux|euh)", "EE"],
+  [`${E}[\\s.-]+(?:t|té|thé)[\\s.-]*(?:t|té|tés|thé|thés)`, "ETT"],
+  ["(?:et|é|e|h?ô|h?eu|eux|euh)[\\s.-]*(?:tété|tétés|tété[er]|t[ée]t[ée])", "ETT"],
+  [`${E}[\\s.-]+${E}`, "EE"],
 ].map(([p, to]) => [new RegExp(`(^|[\\s,;:(])${p}(?=$|[\\s,;:.!?)])`, "gi"), to])
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+")
@@ -96,6 +102,42 @@ const SPELLED = new RegExp(`${START}(${ANY})\\s+comme\\s+([a-zà-ÿ]+)${END}`, "
 const LETTERS = new Set("ABDGHIKMOPRSTUVWYZ")
 const NOT_A_SPELLING = /^(garde|astreinte|visite|coro|m[eé]decin|d['’]habitude|pr[eé]vu|avant|hier)/i
 
+/**
+ * « été » (ETT) et « eux », « œufs », « 2e » (EE) sont des mots courants : lus comme une activité
+ * seulement à sa place, « en … » / « de l'… » suivi d'une salle, d'un jour, d'un moment ou de la fin.
+ */
+const DAY = "lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|demain|aujourd['’]hui"
+const AFTER_ACTIVITY =
+  `(?=\\s*$|\\s*[,;.]|\\s+(?:salle|1|2|un|une|deux|(?:(?:le|ce|de|du)\\s+)?(?:${DAY}|matin|midi)|apr[eè]s|toute|à\\s+la\\s+place|pour|semaine)(?![a-zà-ÿ0-9]))`
+const IN_ACTIVITY = "((?:^|[\\s,;(])(?:en|(?:de|à|sur|dans)\\s+l['’]))\\s*"
+const ETT_HEARD = new RegExp(`${IN_ACTIVITY}(?:[ée]t[ée]s?(?:\\s+(?:t|té|thé))?|edt|e\\.?\\s?t\\.?|e+t+)${AFTER_ACTIVITY}`, "gi")
+const EE_HEARD = new RegExp(`${IN_ACTIVITY}(?:(?:2|deux|d['’]eux)[\\s-]*${E}|${E})${AFTER_ACTIVITY}`, "gi")
+const EE_NUMBER = new RegExp(`${IN_ACTIVITY}${E}([12])${END}`, "gi")
+/** « EE un », « ETT salle deux » ; « l'ETT un mardi sur deux » reste une fréquence. */
+const ROOM_NUMBER = new RegExp(`${START}((?:EE|ETT|écho)(?:\\s+salle)?)\\s+(une?|deux)${END}(?!\\s+\\S+\\s+sur\\s)`, "gi")
+const ABOUT_LEAVE = /cong[ée]s?|vacances?|absen/i
+
+/** Noms complets, avec ce que la dictée en fait (« épreuve des forts », « écho 2 stress », « éco cœur »). */
+const ECHO = "[ée]c(?:h?o|hos|hau?d?|ot)"
+const FULL_NAMES: Array<[RegExp, string]> = [
+  [new RegExp(`${START}(?:${ECHO}(?:graphies?)?)\\s+(?:(?:de|du|2|deux|d['’])\\s*)?stress${END}`, "gi"), "Stress"],
+  [new RegExp(`${START}(?:${ECHO}(?:graphies?)?)[\\s-]+(?:(?:de|du)\\s+)?(?:c(?:œ|oe)urs?|ch(?:œ|oe)urs?|cardiaques?)${END}`, "gi"), "ETT"],
+  [new RegExp(`${START}[ée]c(?:h?o|ho-?cardio)graphies?${END}`, "gi"), "ETT"],
+  [new RegExp(`${START}(?:[ée]|)preuves?\\s+(?:d['’]?\\s*efforts?|des?\\s+(?:efforts?|forts?)|deffort)${END}`, "gi"), "EE"],
+]
+
+function fixActivities(text: string): string {
+  let out = text
+  for (const [re, to] of FULL_NAMES) out = out.replace(re, `$1${to}`)
+  if (HAS_CODE.test(out) && !ABOUT_LEAVE.test(out)) {
+    out = out
+      .replace(ETT_HEARD, (_w, before: string) => `${before}${/['’]$/.test(before) ? "" : " "}ETT`)
+      .replace(EE_NUMBER, (_w, before: string, nb: string) => `${before}${/['’]$/.test(before) ? "" : " "}EE${nb}`)
+      .replace(EE_HEARD, (_w, before: string) => `${before}${/['’]$/.test(before) ? "" : " "}EE`)
+  }
+  return out.replace(ROOM_NUMBER, (_w, before: string, act: string, nb: string) => `${before}${act} ${/^d/i.test(nb) ? 2 : 1}`)
+}
+
 export function normalizeDictation(raw: string): string {
   let text = (raw || "").replace(/\s+/g, " ").trim()
   if (!text) return ""
@@ -114,12 +156,23 @@ export function normalizeDictation(raw: string): string {
   text = text.replace(AFTER_ACTION, fix(ANY_CODE)).replace(BEFORE_VERB, fix(ANY_CODE))
   // Deux passages : deux mots voisins partagent l'espace qui les sépare
   text = text.replace(SURE_RE, fix(SURE_CODE)).replace(SURE_RE, fix(SURE_CODE))
-  return text.replace(LISTED, fix(ANY_CODE))
+  return fixActivities(text.replace(LISTED, fix(ANY_CODE)))
 }
 
 const HAS_CODE = new RegExp(`(?:^|[\\s,;(])(?:${CODE})(?=$|[\\s,;.)])`)
 
-/** Parmi les transcriptions proposées par le navigateur, la première où un médecin est reconnu. */
+const ONE_CODE = new RegExp(`^(?:${CODE})$`)
+const codesIn = (t: string) => t.split(/[\s,;(.)]+/).filter((w) => ONE_CODE.test(w)).join("|")
+
+/**
+ * Parmi les transcriptions proposées par le navigateur : la première où un médecin est reconnu ;
+ * si elle ne dit aucune activité, une autre avec les mêmes médecins et une activité passe devant.
+ */
 export function pickTranscript(alternatives: string[]): string {
-  return alternatives.find((t) => HAS_CODE.test(normalizeDictation(t))) ?? alternatives[0] ?? ""
+  const read = alternatives.map((raw) => ({ raw, text: normalizeDictation(raw) }))
+  const first = read.find((a) => HAS_CODE.test(a.text))
+  if (!first) return alternatives[0] ?? ""
+  if (ABOUT_LEAVE.test(first.text) || mentionedActivities(first.text).length) return first.raw
+  const better = read.find((a) => codesIn(a.text) === codesIn(first.text) && mentionedActivities(a.text).length)
+  return (better ?? first).raw
 }

@@ -206,6 +206,10 @@ export function applyServerVoiceCommands(
       slot: activity === "NCT" ? "nuit" : String(cmd.slot || ""),
     })
     const finalized = finalizeImportedCells(before, after, wk, vacations)
+    if (!finalized.changedCells && finalized.warnings.length) {
+      out.warnings.push(...finalized.warnings)
+      continue
+    }
     if (!finalized.changedCells) {
       out.warnings.push(`${cmd.doctor_in} ${day.toLowerCase()} ${cmd.date} (${activity}) : ${row ? "déjà en place" : "case introuvable"}, rien n'a changé.`)
       continue
