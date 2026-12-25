@@ -53,6 +53,7 @@ function sortVacations(list: DoctorVacation[]): DoctorVacation[] {
 
 export function VacationsModal({
   doctorId: initialDoctorId = '',
+  doctorCode,
   isOpen,
   onClose,
   onVacationsUpdated,
@@ -277,6 +278,8 @@ export function VacationsModal({
             </div>
           )}
 
+          <LeaveCountdown vacations={vacations} weeks={weeks} filterDoctor={filterDoctor} currentDoctor={doctorCode} loading={isLoading} />
+
           <div className="flex flex-wrap items-end gap-3">
             <div className="min-w-[180px] flex-1">
               <label htmlFor="conges-filter" className="mb-1 block text-xs font-semibold text-gray-700">
@@ -396,8 +399,6 @@ export function VacationsModal({
               </div>
             </div>
           )}
-
-          <LeaveCountdown vacations={vacations} weeks={weeks} filterDoctor={filterDoctor} />
 
           <div>
             <div className="mb-2 flex items-center justify-between">

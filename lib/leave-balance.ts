@@ -1,7 +1,7 @@
 /**
  * Compte à rebours des congés (consigne 25/12/2026), par année civile :
- * 8 semaines de congés (9 pour les coronarographistes M, W, O) et 15 jours de congrès /
- * formation. Une semaine = 5 jours ouvrés ; week-ends et jours fériés ne sont pas décomptés.
+ * 8 semaines de congés (9 pour les coronarographistes M, W, O). Les congrès et formations ne
+ * sont pas décomptés. Une semaine = 5 jours ouvrés ; week-ends et jours fériés ne sont pas décomptés.
  */
 import { DAYS } from "@/lib/constants"
 import { dateStrForWeekDay } from "@/lib/fixed-assignments"
@@ -12,7 +12,6 @@ import type { DoctorVacation, ScheduleData } from "@/lib/types"
 export const LEAVE_BALANCE_DOCTORS = ["A", "B", "G", "H", "M", "O", "P", "S", "U", "W", "Z"] as const
 const CORO_DOCTORS = ["M", "W", "O"]
 export const DAYS_PER_WEEK = 5
-export const TRAINING_DAYS_PER_YEAR = 15
 
 export function leaveDaysPerYear(doctor: string): number {
   return (CORO_DOCTORS.includes(doctor) ? 9 : 8) * DAYS_PER_WEEK
@@ -36,8 +35,10 @@ function workingDays(from: string, to: string, year: number): string[] {
 
 export type LeaveBalance = {
   doctor: string
-  leave: { allowance: number; taken: number; remaining: number }
-  training: { allowance: number; taken: number; remaining: number }
+  /** En jours ouvrés. */
+  allowance: number
+  taken: number
+  remaining: number
 }
 
 /** `weeks` : planning par semaine, pour les médecins inscrits dans la case « Congrès ». */
@@ -65,14 +66,10 @@ export function computeLeaveBalances(
       const target = isTraining(v.reason) ? training : leave
       for (const date of workingDays(v.start_date.slice(0, 10), v.end_date.slice(0, 10), year)) target.add(date)
     }
-    // Un jour de congrès n'est pas décompté une seconde fois en congé
+    // Un jour de congrès n'est pas décompté en congé
     for (const date of training) leave.delete(date)
-    const count = (allowance: number, taken: number) => ({ allowance, taken, remaining: allowance - taken })
-    return {
-      doctor,
-      leave: count(leaveDaysPerYear(doctor), leave.size),
-      training: count(TRAINING_DAYS_PER_YEAR, training.size),
-    }
+    const allowance = leaveDaysPerYear(doctor)
+    return { doctor, allowance, taken: leave.size, remaining: allowance - leave.size }
   })
 }
 

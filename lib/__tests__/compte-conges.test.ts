@@ -18,13 +18,13 @@ const out = computeLeaveBalances(
     v("A", "2027-03-01", "2027-03-02", "FORMATION"),
     v("A", "2027-04-05", "2027-04-09", "RECUPERATION DE CET ETE"),
     v("M", "2027-02-01", "2027-02-05"),
+    v("M", "2027-03-01", "2027-03-05", "CONGES"), // mercredi 3 mars en congrès au planning
   ],
   { "2027-W09": { "Congrès": { MERCREDI: { value: ["A", "M"], type: "doctor", status: "validated" } } } as any },
 )
-assert.deepEqual(by(out, "A").leave, { allowance: 40, taken: 5, remaining: 35 })
-assert.deepEqual(by(out, "A").training, { allowance: 15, taken: 3, remaining: 12 })
-assert.deepEqual(by(out, "M").leave, { allowance: 45, taken: 5, remaining: 40 })
-assert.equal(by(out, "M").training.taken, 1)
+// Congrès, formation et récupération : hors décompte
+assert.deepEqual(by(out, "A"), { doctor: "A", allowance: 40, taken: 5, remaining: 35 })
+assert.deepEqual(by(out, "M"), { doctor: "M", allowance: 45, taken: 9, remaining: 36 })
 for (const d of ["FV", "K", "V", "Val", "Véro", "R", "T", "DAAS", "D", "Laura"])
   assert.ok(!(LEAVE_BALANCE_DOCTORS as readonly string[]).includes(d))
 assert.equal(formatWeeksDays(40), "8 sem.")
