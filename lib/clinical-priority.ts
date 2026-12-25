@@ -18,8 +18,9 @@
  * solveur externe ne connaît pas ces règles fines : cette passe locale les
  * applique à ses propositions, avant affichage.
  */
+import { isAbsentOnPlanning } from "@/lib/absence-rows"
 import { dateStrForWeekDay } from "@/lib/fixed-assignments"
-import { canAssignDoctorToSlot, type AssignmentContext } from "@/lib/slot-blocking"
+import { canAssignDoctorToSlot, periodOfRow, type AssignmentContext } from "@/lib/slot-blocking"
 import { isSolverProposalCell } from "@/lib/guard-api-mapping"
 import { PRE_OP_ENTREES_POOL } from "@/lib/entrees-pss"
 import { isListedDoctor } from "@/lib/doctor-code"
@@ -386,7 +387,9 @@ function enforceDistinctPerWeek(
     let doctor = assigned[ci]
     if (!doctor) {
       const cur = (original.get(`${row}||${day}`) || []).find((d) => allowed[ci].includes(d))
-      doctor = cur ?? [...allowed[ci]].sort((a, b) => (usage.get(a) || 0) - (usage.get(b) || 0))[0] ?? null
+      // Reprise inévitable : le moins sollicité ; à égalité, la proposition d'origine
+      const least = [...allowed[ci]].sort((a, b) => (usage.get(a) || 0) - (usage.get(b) || 0))[0]
+      doctor = cur && (usage.get(cur) || 0) <= (usage.get(least) || 0) ? cur : (least ?? null)
       if (doctor) usage.set(doctor, (usage.get(doctor) || 0) + 1)
     }
     if (!doctor) return
@@ -744,4 +747,71 @@ export function ensureDailyTaskForEachDoctor(
   } finally {
     activeContext = previous
   }
+}
+
+/**
+ * Saisie manuelle sur une proposition « Générer » (consigne 25/12/2026) : le médecin délogé est
+ * proposé sur une vacation vacante de la même demi-journée, compatible avec ses compétences.
+ * `before` = planning affiché avant la saisie, `after` = après. Un médecin placé ailleurs par la
+ * saisie (déplacement) ou qui a déjà une tâche sur la demi-journée n'est pas concerné.
+ */
+export function relocateDisplacedProposals(
+  before: ScheduleData,
+  after: ScheduleData,
+  weekKey: string,
+  vacations: DoctorVacation[] = [],
+  stats?: PatternStats,
+  ctx?: AssignmentContext,
+): { schedule: ScheduleData; moved: Array<{ doctor: string; from: string; to: string; day: string }>; unplaced: Array<{ doctor: string; from: string; day: string }> } {
+  const moved: Array<{ doctor: string; from: string; to: string; day: string }> = []
+  const unplaced: Array<{ doctor: string; from: string; day: string }> = []
+  let next = after
+  const previous = activeContext
+  if (ctx) activeContext = ctx
+  try {
+    for (const [row, days] of Object.entries(before)) {
+      // Tâches cliniques seulement : une garde ou une astreinte ne se reporte pas ailleurs
+      if (!isClinicalTaskRow(row)) continue
+      for (const day of WEEKDAYS) {
+        const cell = days?.[day]
+        if (!isMovableProposal(row, cell)) continue
+        const period = periodOfRow(row, day, before)
+        const busy = (doc: string) =>
+          Object.keys(next).some(
+            (r) => !NOT_A_TASK.has(r) && periodOfRow(r, day, next) === period && cellValues(next, r, day).includes(doc),
+          )
+        for (const doc of cell!.value) {
+          if (!isListedDoctor(doc) || (NURSES as readonly string[]).includes(doc) || doc === "CH" || doc === "FV") continue
+          if (cellValues(next, row, day).includes(doc) || busy(doc)) continue
+          const target = [...new Set([...learnedRowsForDoctor(stats, doc, day), ...RELOCATION_ROWS])].find(
+            (r) =>
+              r !== row &&
+              next[r] &&
+              isClinicalTaskRow(r) &&
+              periodOfRow(r, day, next) === period &&
+              isEligibleForRow(r, doc) &&
+              (!r.endsWith(" - Coro") || (CORO_GROUP as readonly string[]).includes(doc)) &&
+              (r !== "Pré-op" || (PRE_OP_POOL as readonly string[]).includes(doc)) &&
+              isEmptyOpen(next, r, day) &&
+              canAssign(next, weekKey, doc, r, day, vacations),
+          )
+          if (target) {
+            next = setProposal(next, target, day, doc)
+            moved.push({ doctor: doc, from: row, to: target, day })
+          } else if (!isAbsentOnPlanning(next, day, doc)) {
+            unplaced.push({ doctor: doc, from: row, day })
+          }
+        }
+      }
+    }
+  } finally {
+    activeContext = previous
+  }
+  return { schedule: next, moved, unplaced }
+}
+
+const RELOCATION_ROWS = ["Matin - Coro", "Apm - Coro", ...DAILY_FALLBACK_ROWS, "Pré-op"]
+
+function isClinicalTaskRow(row: string): boolean {
+  return /^(Matin|Apm) - (Coro|ETT salle|Stress|EE|Cs |RÉEDUCATION)/.test(row) || row === "Pré-op"
 }

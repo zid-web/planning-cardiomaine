@@ -1,3 +1,4 @@
+import { absentOnPlanning, isAbsenceRow } from "@/lib/absence-rows"
 import type { CellData, DoctorVacation, ScheduleData } from './types'
 import { DAYS } from './constants'
 import { dateStrForWeekDay } from './fixed-assignments'
@@ -133,10 +134,7 @@ export function stripDoctorsOnLeaveFromOtherRows(
     const dateStr = dateStrForWeekDay(weekKey, dayName)
     if (!dateStr) continue
 
-    const onLeave = new Set<string>()
-    for (const doc of schedule[LEAVE_ROW_KEY]?.[dayName]?.value || []) {
-      if (doc) onLeave.add(doc)
-    }
+    const onLeave = new Set<string>(absentOnPlanning(schedule, dayName))
     for (const vacation of vacations) {
       if (isDoctorUnavailable(vacation.doctor_id, dateStr, vacations)) {
         onLeave.add(vacation.doctor_id)
@@ -146,8 +144,7 @@ export function stripDoctorsOnLeaveFromOtherRows(
     if (onLeave.size === 0) continue
 
     for (const [rowKey, row] of Object.entries(schedule)) {
-      if (!row || rowKey === LEAVE_ROW_KEY || rowKey === LEGACY_VACANCES_ROW_KEY) continue
-      if (rowKey === 'Notes du jour') continue
+      if (!row || isAbsenceRow(rowKey) || rowKey === 'Notes du jour') continue
       const cell = row[dayName]
       if (!cell?.value?.length) continue
 

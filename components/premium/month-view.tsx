@@ -1,5 +1,6 @@
 "use client"
 
+import { absentOnPlanning } from "@/lib/absence-rows"
 import { useMemo, useState } from "react"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import { DAYS, DOCTORS } from "@/lib/constants"
@@ -38,7 +39,7 @@ export function MonthView({
       const day = dayNameOfDate(date)
       const week = fullSchedule[isoWeekKeyOfDate(date)]
       const away = new Set(vacations.filter((v) => v.start_date <= date && date <= v.end_date).map((v) => v.doctor_id))
-      for (const d of week?.["Congés"]?.[day]?.value ?? []) away.add(d)
+      for (const d of absentOnPlanning(week, day)) away.add(d)
       out.push({
         date,
         inMonth: date >= from && date <= to,

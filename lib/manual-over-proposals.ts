@@ -1,3 +1,4 @@
+import { isNurse } from "@/lib/nurse-rules"
 import { DAYS } from "@/lib/constants"
 import { isListedDoctor } from "@/lib/doctor-code"
 import { isSolverProposalCell } from "@/lib/guard-api-mapping"
@@ -104,10 +105,12 @@ export function replaceProposedDoctorsInTarget(
   doctor: string,
 ): { schedule: ScheduleData; replaced: string[] } {
   const cell = schedule[row]?.[day]
-  if (!cell || !isSingleDoctorRow(row) || !isSolverProposalCell(row, cell)) {
+  // Vacations tenues par un médecin : la saisie prend sa place (il sera reproposé ailleurs)
+  const oneDoctorTask = / - (ETT|Stress|EE|Coro|RÉEDUCATION)/.test(row) || row === "Pré-op"
+  if (!cell || !(isSingleDoctorRow(row) || (oneDoctorTask && !isNurse(doctor))) || !isSolverProposalCell(row, cell)) {
     return { schedule, replaced: [] }
   }
-  const replaced = (cell.value || []).filter((d) => d !== doctor && d !== "I" && isListedDoctor(d))
+  const replaced = (cell.value || []).filter((d) => d !== doctor && d !== "I" && !isNurse(d) && isListedDoctor(d))
   if (!replaced.length) return { schedule, replaced }
   const kept = (cell.value || []).filter((d) => !replaced.includes(d))
   return {

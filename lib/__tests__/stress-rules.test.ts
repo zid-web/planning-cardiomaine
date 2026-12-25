@@ -72,14 +72,15 @@ function main() {
   for (const doc of ["H", "Z", "G", "B", "S", "K"]) {
     assert.equal(canAssignDoctorToSlot(doc, "2026-08-05", "Apm - Stress", "MERCREDI", wed, []).allowed, true, `${doc} autorisé`)
   }
-  for (const doc of ["A", "W", "M", "O", "U"]) {
+  for (const doc of ["W", "M", "O", "U"]) {
     const r = canAssignDoctorToSlot(doc, "2026-08-05", "Apm - Stress", "MERCREDI", wed, [])
     assert.equal(r.allowed, false, `${doc} refusé`)
     assert.match(r.reason || "", /groupe écho/)
   }
   assert.equal(canAssignDoctorToSlot("Dupont", "2026-08-05", "Apm - Stress", "MERCREDI", wed, []).allowed, true, "remplaçant autorisé")
-  // Les autres jours ne sont pas touchés (A reste possible le jeudi apm)
-  assert.equal(canAssignDoctorToSlot("A", "2026-08-06", "Apm - Stress", "JEUDI", wed, []).allowed, true)
+  // Les autres jours ne sont pas touchés ; A, lui, ne fait jamais de Stress (consigne 25/12/2026)
+  assert.equal(canAssignDoctorToSlot("H", "2026-08-06", "Apm - Stress", "JEUDI", wed, []).allowed, true)
+  assert.equal(canAssignDoctorToSlot("A", "2026-08-06", "Apm - Stress", "JEUDI", wed, []).allowed, false)
   // ½ journée off habituelle : toujours respectée (H off le mercredi apm)
   const withOff = generateWeekSchedule("2026-W32", [])
   assert.equal(canAssignDoctorToSlot("H", "2026-08-05", "Apm - Stress", "MERCREDI", withOff, []).allowed, false)

@@ -12,6 +12,7 @@
  * s'il y avait été ajouté par cette règle, c'est-à-dire avec son indice).
  */
 
+import { isAbsentOnPlanning } from "@/lib/absence-rows"
 import { isListedDoctor } from "@/lib/doctor-code"
 import { areCompatibleSamePeriod, projectedWeekdayGardeForClinic } from "@/lib/slot-blocking"
 import { dateStrForWeekDay, isDoctorOnVacationForFixed } from "@/lib/fixed-assignments"
@@ -27,7 +28,7 @@ const INTERN = "I"
 const WEEKDAYS = ["LUNDI", "MARDI", "MERCREDI", "JEUDI", "VENDREDI"] as const
 
 function internAway(schedule: ScheduleData, weekKey: string, day: string, vacations: DoctorVacation[]): boolean {
-  if (((schedule["Congés"]?.[day]?.value ?? []) as string[]).includes(INTERN)) return true
+  if (isAbsentOnPlanning(schedule, day, INTERN)) return true
   const date = dateStrForWeekDay(weekKey, day)
   return Boolean(date && isDoctorOnVacationForFixed(INTERN, date, vacations))
 }

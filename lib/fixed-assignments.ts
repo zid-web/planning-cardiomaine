@@ -1,3 +1,4 @@
+import { isAbsentOnPlanning } from "@/lib/absence-rows"
 import { parseISO, isAfter, isBefore } from "date-fns"
 import { DAYS, NURSES } from "@/lib/constants"
 import { DOC022_FIXED_CLINICAL_SLOTS } from "@/lib/group-clinical-rules"
@@ -107,10 +108,7 @@ export function isDoctorAbsentForFixed(
 ): boolean {
   if (!doctorId || doctorId === "CH") return false
   if (isDoctorOnVacationForFixed(doctorId, dateStr, vacations)) return true
-  const conges = schedule["Congés"]?.[day]?.value || []
-  if (conges.includes(doctorId)) return true
-  const legacy = schedule["Vacances"]?.[day]?.value || []
-  return legacy.includes(doctorId)
+  return isAbsentOnPlanning(schedule, day, doctorId)
 }
 
 export function setDoctors(
