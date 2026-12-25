@@ -61,8 +61,8 @@ function Remaining({ capital }: { capital: Capital }) {
   const unit = weeks || !days ? 'semaine' : 'jour'
   return (
     <>
-      <h3 className="mt-3 text-sm font-medium sm:text-lg">{over ? 'Capital dépassé de' : 'Solde restant'}</h3>
-      <p className="mt-1">
+      <h3 className={cn('mt-3 text-sm sm:text-lg', over ? 'font-semibold text-[#ffcb8f]' : 'font-medium')}>{over ? 'Capital dépassé de' : 'Solde restant'}</h3>
+      <p className={cn('mt-1', over && 'text-[#ffcb8f]')}>
         <span className="block text-[6.5rem] font-semibold leading-[0.85] tracking-tighter tabular-nums sm:inline sm:text-[11rem]">{main}</span>
         <span className="mt-2 block text-2xl font-semibold sm:ml-3 sm:mt-0 sm:inline sm:text-4xl">
           {unit}
@@ -70,7 +70,7 @@ function Remaining({ capital }: { capital: Capital }) {
         </span>
       </p>
       {weeks > 0 && days > 0 && (
-        <p className="mt-1 text-2xl font-semibold sm:mt-3 sm:text-4xl">
+        <p className={cn('mt-1 text-2xl font-semibold sm:mt-3 sm:text-4xl', over && 'text-[#ffcb8f]')}>
           + {days} jour{days > 1 ? 's' : ''}
         </p>
       )}
@@ -182,6 +182,7 @@ export function LeaveCapital({
               className={cn(
                 'flex min-h-11 min-w-[3.75rem] flex-1 flex-col items-center justify-center whitespace-nowrap rounded-lg px-1 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white',
                 c.doctor === doctor ? 'bg-white text-[#0d3345]' : 'text-white hover:bg-white/15',
+                (c.remaining ?? 0) < 0 && (c.doctor === doctor ? 'text-[#9a3412]' : 'text-[#ffcb8f]'),
               )}
             >
               {c.doctor}
@@ -193,7 +194,13 @@ export function LeaveCapital({
 
       <div className="relative h-[470px] sm:h-[500px]">
         <Suspense fallback={null}>
-          <LeaveThermometer3D level={(capital?.percent ?? 0) / 100} ticks={ticks} minorMarks={quota ? quota * DAYS_PER_WEEK : 0} />
+          <LeaveThermometer3D
+            level={(capital?.percent ?? 0) / 100}
+            planned={capital?.capital && capital.planned ? (capital.taken + capital.planned) / capital.capital : null}
+            over={(capital?.remaining ?? 0) < 0}
+            ticks={ticks}
+            minorMarks={quota ? quota * DAYS_PER_WEEK : 0}
+          />
         </Suspense>
 
         <div className="relative flex h-full w-[52%] flex-col justify-center pl-5 sm:w-[58%] sm:pl-10">
@@ -239,10 +246,16 @@ export function LeaveCapital({
       {capital && (
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 bg-[#113f4f] px-5 py-3 text-sm sm:px-10">
           <p>
+            {capital.planned > 0 && capital.capital !== null && (
+              <span
+                aria-hidden="true"
+                className={cn('mr-2 inline-block h-2 w-5 rounded-[50%] border-2 align-middle', toPlan !== null && toPlan < 0 ? 'border-[#ffb45c]' : 'border-white')}
+              />
+            )}
             Déjà posés, à venir : <strong className="font-semibold">{formatWeeksDays(capital.planned)}</strong>
           </p>
           {toPlan !== null && (
-            <p>
+            <p className={cn(toPlan < 0 && 'text-[#ffcb8f]')}>
               {toPlan < 0 ? 'Posés en trop : ' : 'Encore à poser : '}
               <strong className="font-semibold">{formatWeeksDays(toPlan)}</strong>
             </p>

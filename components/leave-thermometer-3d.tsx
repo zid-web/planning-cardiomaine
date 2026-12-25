@@ -86,7 +86,7 @@ function disposeTree(root: THREE.Object3D) {
   })
 }
 
-type SceneApi = { setLevel: (level: number) => void; setTicks: (ticks: ThermometerTick[], minorMarks: number) => void; dispose: () => void }
+type SceneApi = { setLevel: (level: number, planned: number | null, over: boolean) => void; setTicks: (ticks: ThermometerTick[], minorMarks: number) => void; dispose: () => void }
 
 function createScene(host: HTMLElement, onLost: () => void): SceneApi {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' })
@@ -139,6 +139,13 @@ function createScene(host: HTMLElement, onLost: () => void): SceneApi {
   const meniscus = new THREE.Mesh(new THREE.SphereGeometry(TUBE_R, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), mercury)
   body.add(bulb, column, meniscus)
 
+  // Anneau repère : niveau atteint une fois pris les congés déjà posés
+  const ringMaterial = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.25, metalness: 0.1, emissive: '#ffffff', emissiveIntensity: 0.35 })
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.37, 0.022, 16, 72), ringMaterial)
+  ring.rotation.x = Math.PI / 2
+  ring.visible = false
+  body.add(ring)
+
   // Ombre douce au sol
   const shadowCanvas = document.createElement('canvas')
   shadowCanvas.width = shadowCanvas.height = 128
@@ -163,6 +170,7 @@ function createScene(host: HTMLElement, onLost: () => void): SceneApi {
   let target = 0
   let level = calm ? 0 : -0.02
   let speed = 0
+  let over = false
   let tiltX = 0
   let tiltY = 0
   let frame = 0
@@ -188,6 +196,10 @@ function createScene(host: HTMLElement, onLost: () => void): SceneApi {
       key.position.x = -3 + Math.sin(t * 0.45) * 1.4
       rim.position.y = 1 + Math.sin(t * 0.6) * 1.6
     }
+    // Quota dépassé : le mercure rougeoie et pulse
+    const pulse = calm ? 0.6 : 0.5 + 0.5 * Math.sin(t * 3.2)
+    mercury.emissive.set(over ? '#ff3b1f' : '#8d0018')
+    mercury.emissiveIntensity = over ? 0.25 + 0.6 * pulse : 0.3
     renderer.render(scene, camera)
   }
 
@@ -246,8 +258,16 @@ function createScene(host: HTMLElement, onLost: () => void): SceneApi {
   resize()
 
   return {
-    setLevel(next) {
+    setLevel(next, planned, isOver) {
       target = Math.max(0, Math.min(1, next))
+      over = isOver
+      ring.visible = planned !== null
+      if (planned !== null) {
+        ring.position.y = LEVEL_MIN + (LEVEL_MAX - LEVEL_MIN) * Math.min(1, planned)
+        const color = planned > 1 ? '#ffb45c' : '#ffffff'
+        ringMaterial.color.set(color)
+        ringMaterial.emissive.set(color)
+      }
       refresh()
     },
     setTicks(ticks, minorMarks) {
@@ -303,10 +323,15 @@ function FlatThermometer({ level }: { level: number }) {
 
 export default function LeaveThermometer3D({
   level,
+  planned,
+  over,
   ticks,
   minorMarks,
 }: {
   level: number
+  /** Niveau avec les congés à venir ; `null` = pas de repère. */
+  planned: number | null
+  over: boolean
   ticks: ThermometerTick[]
   minorMarks: number
 }) {
@@ -334,8 +359,8 @@ export default function LeaveThermometer3D({
   }, [ticksKey, minorMarks, flat])
 
   useEffect(() => {
-    apiRef.current?.setLevel(level)
-  }, [level, flat])
+    apiRef.current?.setLevel(level, planned, over)
+  }, [level, planned, over, flat])
 
   return (
     <div aria-hidden="true" className="absolute inset-0">
