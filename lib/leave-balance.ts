@@ -1,25 +1,50 @@
 /**
- * Compte à rebours des congés (consigne 25/12/2026), par année civile :
- * 8 semaines de congés (9 pour les coronarographistes M, W, O). Les congrès et formations ne
- * sont pas décomptés. Une semaine = 5 jours ouvrés ; week-ends et jours fériés ne sont pas décomptés.
+ * Capital annuel de congés (consigne 25/12/2026), par année civile.
+ *
+ * - Quota individuel de 8 ou 9 semaines, modifiable par l'admin (`settings.leave_quotas`).
+ * - Une semaine = 5 jours ouvrés ; week-ends et jours fériés ne sont pas décomptés.
+ * - Congés uniquement : congrès, formations, récupérations et autres motifs sont écartés.
  */
 import { DAYS } from "@/lib/constants"
 import { dateStrForWeekDay } from "@/lib/fixed-assignments"
 import { publicHolidayName } from "@/lib/french-calendar"
 import type { DoctorVacation, ScheduleData } from "@/lib/types"
 
-/** Médecins concernés (les autres, infirmières et externes n'ont pas de compte). */
+/** Praticiens concernés (les autres, infirmières et externes n'ont pas de compte). */
 export const LEAVE_BALANCE_DOCTORS = ["A", "B", "G", "H", "M", "O", "P", "S", "U", "W", "Z"] as const
-const CORO_DOCTORS = ["M", "W", "O"]
 export const DAYS_PER_WEEK = 5
 
-export function leaveDaysPerYear(doctor: string): number {
-  return (CORO_DOCTORS.includes(doctor) ? 9 : 8) * DAYS_PER_WEEK
+export const LEAVE_QUOTAS_SETTING_KEY = "leave_quotas"
+export const LEAVE_QUOTA_CHOICES = [8, 9] as const
+export type LeaveQuota = (typeof LEAVE_QUOTA_CHOICES)[number]
+/** `null` = quota à configurer. */
+export type LeaveQuotas = Record<string, LeaveQuota | null>
+
+/** Quotas donnés par l'admin le 25/12/2026 ; `settings.leave_quotas` prime. */
+const INITIAL_QUOTAS: LeaveQuotas = { A: 8, B: 8, G: 8, H: 8, M: 9, O: 9, P: 8, S: 8, U: 8, W: 9, Z: 8 }
+
+export function isLeaveQuota(value: unknown): value is LeaveQuota {
+  return LEAVE_QUOTA_CHOICES.includes(value as LeaveQuota)
 }
 
-const isTraining = (reason: string | null | undefined) => /congr|formation/i.test(reason ?? "")
-/** Récupération : ni congé ni congrès. */
-const isRecovery = (reason: string | null | undefined) => /r[eé]cup/i.test(reason ?? "")
+/** Une valeur enregistrée invalide devient « à configurer », jamais un quota supposé. */
+export function parseLeaveQuotas(raw: string | null | undefined): LeaveQuotas {
+  if (!raw) return { ...INITIAL_QUOTAS }
+  const saved: unknown = JSON.parse(raw)
+  if (!saved || typeof saved !== "object" || Array.isArray(saved)) throw new Error("Quotas de congés illisibles")
+  const out = { ...INITIAL_QUOTAS }
+  for (const [doctor, quota] of Object.entries(saved)) out[doctor] = isLeaveQuota(quota) ? quota : null
+  return out
+}
+
+const LEAVE = /\b(conges?|vacances|cp|rtt)\b/
+const NOT_LEAVE = /congres|formation|seminaire|reunion|recup|colloque|staff|cours|dpc/
+
+/** Motif vide = congé (saisie par défaut de la rubrique Congés) ; tout motif inconnu est écarté. */
+export function isLeaveReason(reason: string | null | undefined): boolean {
+  const text = (reason ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim()
+  return !text || (LEAVE.test(text) && !NOT_LEAVE.test(text))
+}
 
 function workingDays(from: string, to: string, year: number): string[] {
   const out: string[] = []
@@ -33,51 +58,79 @@ function workingDays(from: string, to: string, year: number): string[] {
   return out
 }
 
-export type LeaveBalance = {
+/** Tout est en jours ouvrés. */
+export type LeaveCapital = {
   doctor: string
-  /** En jours ouvrés. */
-  allowance: number
+  /** Semaines par an ; `null` = à configurer (capital et solde inconnus). */
+  quota: LeaveQuota | null
+  capital: number | null
+  /** Congés effectués, jour en cours compris. */
   taken: number
-  remaining: number
+  /** Congés enregistrés après aujourd'hui. */
+  planned: number
+  /** Capital moins congés pris ; négatif si dépassé. */
+  remaining: number | null
+  /** Part consommée, 0 → 100 et plus. */
+  percent: number | null
 }
 
-/** `weeks` : planning par semaine, pour les médecins inscrits dans la case « Congrès ». */
-export function computeLeaveBalances(
+/** `weeks` : planning par semaine ; un jour inscrit en « Congrès » n'est jamais un jour de congé. */
+export function computeLeaveCapital(
   year: number,
+  today: string,
   vacations: DoctorVacation[],
+  quotas: LeaveQuotas,
   weeks: Record<string, ScheduleData | undefined> = {},
-): LeaveBalance[] {
-  const congres: Array<{ doctor: string; date: string }> = []
+): LeaveCapital[] {
+  const excluded = new Set<string>()
   for (const [weekKey, schedule] of Object.entries(weeks)) {
     for (const day of DAYS) {
       const doctors = schedule?.["Congrès"]?.[day]?.value ?? []
       if (!doctors.length) continue
       const date = dateStrForWeekDay(weekKey, day)
-      if (!date || !workingDays(date, date, year).length) continue
-      for (const doctor of doctors) congres.push({ doctor, date })
+      for (const doctor of doctors) excluded.add(`${doctor}|${date}`)
     }
   }
+  const datesOf = (v: DoctorVacation) => workingDays(v.start_date.slice(0, 10), v.end_date.slice(0, 10), year)
+  for (const v of vacations)
+    if (!isLeaveReason(v.reason)) for (const date of datesOf(v)) excluded.add(`${v.doctor_id}|${date}`)
 
   return LEAVE_BALANCE_DOCTORS.map((doctor) => {
-    const training = new Set(congres.filter((c) => c.doctor === doctor).map((c) => c.date))
     const leave = new Set<string>()
     for (const v of vacations) {
-      if (v.doctor_id !== doctor || isRecovery(v.reason)) continue
-      const target = isTraining(v.reason) ? training : leave
-      for (const date of workingDays(v.start_date.slice(0, 10), v.end_date.slice(0, 10), year)) target.add(date)
+      if (v.doctor_id !== doctor || !isLeaveReason(v.reason)) continue
+      for (const date of datesOf(v)) if (!excluded.has(`${doctor}|${date}`)) leave.add(date)
     }
-    // Un jour de congrès n'est pas décompté en congé
-    for (const date of training) leave.delete(date)
-    const allowance = leaveDaysPerYear(doctor)
-    return { doctor, allowance, taken: leave.size, remaining: allowance - leave.size }
+    const taken = [...leave].filter((date) => date <= today).length
+    const quota = quotas[doctor] ?? null
+    const capital = quota === null ? null : quota * DAYS_PER_WEEK
+    return {
+      doctor,
+      quota,
+      capital,
+      taken,
+      planned: leave.size - taken,
+      remaining: capital === null ? null : capital - taken,
+      percent: capital === null ? null : (taken / capital) * 100,
+    }
   })
 }
 
-/** 17 → « 3 sem. 2 j » ; négatif → « dépassé de … ». */
-export function formatWeeksDays(days: number): string {
+export function splitWeeks(days: number): { weeks: number; days: number } {
   const n = Math.abs(days)
-  const w = Math.floor(n / DAYS_PER_WEEK)
-  const d = n % DAYS_PER_WEEK
-  const text = [w ? `${w} sem.` : "", d || !w ? `${d} j` : ""].filter(Boolean).join(" ")
-  return days < 0 ? `dépassé de ${text}` : text
+  return { weeks: Math.floor(n / DAYS_PER_WEEK), days: n % DAYS_PER_WEEK }
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : ""}`
+
+/** 17 → « 3 semaines + 2 jours ». */
+export function formatWeeksDays(total: number): string {
+  const { weeks, days } = splitWeeks(total)
+  if (!weeks) return plural(days, "jour")
+  return days ? `${plural(weeks, "semaine")} + ${plural(days, "jour")}` : plural(weeks, "semaine")
+}
+
+/** 37.5 → « 37,5 % ». */
+export function formatPercent(value: number): string {
+  return `${value.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %`
 }

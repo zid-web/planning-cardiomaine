@@ -86,7 +86,7 @@ function disposeTree(root: THREE.Object3D) {
   })
 }
 
-type SceneApi = { setLevel: (level: number, near: boolean) => void; setTicks: (ticks: ThermometerTick[]) => void; dispose: () => void }
+type SceneApi = { setLevel: (level: number) => void; setTicks: (ticks: ThermometerTick[], minorMarks: number) => void; dispose: () => void }
 
 function createScene(host: HTMLElement, onLost: () => void): SceneApi {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' })
@@ -163,7 +163,6 @@ function createScene(host: HTMLElement, onLost: () => void): SceneApi {
   let target = 0
   let level = calm ? 0 : -0.02
   let speed = 0
-  let near = false
   let tiltX = 0
   let tiltY = 0
   let frame = 0
@@ -178,12 +177,11 @@ function createScene(host: HTMLElement, onLost: () => void): SceneApi {
       level += speed * dt
     }
     const t = time / 1000
-    const breath = calm || !near ? 0 : Math.sin(t * 2.6)
-    const y = Math.max(LEVEL_MIN, LEVEL_MIN + (LEVEL_MAX - LEVEL_MIN) * level + breath * 0.018)
+    // Le sommet du ménisque, et non sa base, donne la lecture
+    const y = LEVEL_MIN + (LEVEL_MAX - LEVEL_MIN) * Math.max(0, level) - TUBE_R * 0.62
     column.scale.y = y - column.position.y
     meniscus.position.y = y
     meniscus.scale.y = 0.62 + Math.max(-0.25, Math.min(0.35, speed * 0.9))
-    mercury.emissiveIntensity = 0.3 + (near ? 0.25 + breath * 0.2 : 0)
     if (!calm) {
       body.rotation.y += (tiltX * 0.35 + Math.sin(t * 0.5) * 0.06 - body.rotation.y) * Math.min(1, dt * 4)
       body.rotation.x += (tiltY * 0.1 - body.rotation.x) * Math.min(1, dt * 4)
@@ -248,12 +246,11 @@ function createScene(host: HTMLElement, onLost: () => void): SceneApi {
   resize()
 
   return {
-    setLevel(next, isNear) {
+    setLevel(next) {
       target = Math.max(0, Math.min(1, next))
-      near = isNear
       refresh()
     },
-    setTicks(ticks) {
+    setTicks(ticks, minorMarks) {
       body.remove(scale)
       disposeTree(scale)
       scale = new THREE.Group()
@@ -264,7 +261,7 @@ function createScene(host: HTMLElement, onLost: () => void): SceneApi {
         scale.add(line)
         return line.position.y
       }
-      for (let i = 0; i <= 40; i++) mark(i / 40, 0.05)
+      if (minorMarks) for (let i = 0; i <= minorMarks; i++) mark(i / minorMarks, 0.05)
       for (const tick of ticks) {
         const sprite = labelSprite(tick.label)
         sprite.position.set(0.76, mark(tick.level, 0.2), 0)
@@ -304,7 +301,15 @@ function FlatThermometer({ level }: { level: number }) {
   )
 }
 
-export default function LeaveThermometer3D({ level, near, ticks }: { level: number; near: boolean; ticks: ThermometerTick[] }) {
+export default function LeaveThermometer3D({
+  level,
+  ticks,
+  minorMarks,
+}: {
+  level: number
+  ticks: ThermometerTick[]
+  minorMarks: number
+}) {
   const hostRef = useRef<HTMLDivElement>(null)
   const apiRef = useRef<SceneApi | null>(null)
   const [flat, setFlat] = useState(false)
@@ -325,12 +330,12 @@ export default function LeaveThermometer3D({ level, near, ticks }: { level: numb
   }, [flat])
 
   useEffect(() => {
-    apiRef.current?.setTicks(JSON.parse(ticksKey) as ThermometerTick[])
-  }, [ticksKey, flat])
+    apiRef.current?.setTicks(JSON.parse(ticksKey) as ThermometerTick[], minorMarks)
+  }, [ticksKey, minorMarks, flat])
 
   useEffect(() => {
-    apiRef.current?.setLevel(level, near)
-  }, [level, near, flat])
+    apiRef.current?.setLevel(level)
+  }, [level, flat])
 
   return (
     <div aria-hidden="true" className="absolute inset-0">
